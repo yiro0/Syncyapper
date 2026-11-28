@@ -32,6 +32,7 @@ builder.Services.AddScoped<MemberService>();
 builder.Services.Configure<EventOptions>(builder.Configuration.GetSection("Events"));
 builder.Services.AddScoped<EventService>();
 builder.Services.AddScoped<EventBoard>();
+builder.Services.AddScoped<PartyService>();
 
 builder.Services.AddDbContext<BotDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Default")));

@@ -94,7 +94,7 @@ public sealed class EventService(
             if (signup.Status == status) return Result<SanctuaryEvent>.Fail($"You're already marked as {Label(status.Value)}.");
             signup.Status = status.Value;
             signup.SignedAtUtc = clock.GetUtcNow().UtcDateTime;
-            if (status != SignupStatus.SignedUp) { signup.PartyIndex = null; signup.SlotIndex = null; }
+            if (status == SignupStatus.Declined) { signup.PartyIndex = null; signup.SlotIndex = null; }
         }
         await db.SaveChangesAsync();
 

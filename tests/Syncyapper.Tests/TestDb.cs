@@ -13,7 +13,15 @@ public sealed class TestDb : IDisposable
 {
     private readonly SqliteConnection _conn = new("Data Source=:memory:");
     public BotDbContext Db { get; }
-    public SanctuaryOptions Sanctuary { get; } = new() { Classes = ["Gladiator", "Cleric", "Chanter"] };
+    public SanctuaryOptions Sanctuary { get; } = new()
+    {
+        Classes = ["Gladiator", "Cleric", "Chanter"],
+        Parties =
+        [
+            new PartyTemplate { Name = "P1", Slots = ["Tank", "DPS", "DPS", "DPS (Chanter)", "Cleric"] },
+            new PartyTemplate { Name = "P2", Slots = ["Tank", "DPS", "DPS", "DPS (Chanter)", "Cleric"] }
+        ]
+    };
     public ProfileOptions Profile { get; } = new() { CharacterNameMaxLength = 10, CombatPowerMax = 5000, GearScoreMax = 900 };
     public AuditLogOptions Audit { get; } = new() { Enabled = true, Verbose = true };
 
@@ -30,6 +38,8 @@ public sealed class TestDb : IDisposable
 
     public EventOptions Events { get; } = new() { TimeZone = "Europe/Warsaw", DateTimeFormat = "yyyy-MM-dd HH:mm" };
     public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
+
+    public PartyService Parties() => new(Db, AuditLog(), Snap(Sanctuary));
 
     public EventService EventsSvc() => new(Db, AuditLog(), Clock, Snap(Events));
 
