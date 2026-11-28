@@ -26,7 +26,21 @@ public sealed class EventServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("01.12.2026 20:00", "format")]
+    [InlineData("<t:1795871220:d>")]
+    [InlineData("<t:1795871220>")]
+    [InlineData("November 28th, 2026 <t:1795871220:d>")]
+    [InlineData("1795871220")]
+    public async Task Create_accepts_discord_timestamps_regardless_of_time_zone(string time)
+    {
+        _t.Events.TimeZone = "America/New_York"; // must not matter
+        var r = await _t.EventsSvc().CreateAsync(Lead, "X", time, null, 99);
+        Assert.True(r.Ok, r.Error);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1795871220).UtcDateTime, r.Value!.StartsAtUtc);
+    }
+
+    [Theory]
+    [InlineData("01.12.2026 20:00", "timestamp")]
+    [InlineData("<t:1700000000:F>", "past")]
     [InlineData("2026-11-01 20:00", "past")]
     public async Task Create_rejects_bad_time(string time, string expected)
     {

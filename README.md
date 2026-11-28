@@ -38,7 +38,7 @@ Member:
 
 Lead:
 
-- `/event create sanctuary time [note] [channel]` – posts the sign-up message with buttons
+- `/event create sanctuary time [note] [channel]` – posts the sign-up message with buttons. `time` accepts a Discord timestamp code (`<t:1795871220:F>`, e.g. from hammertime.cyou), unix seconds, or plain text in `Events:DateTimeFormat`
 - `/event list` – open events with response counts
 - `/event close | cancel | reopen event`
 
@@ -46,9 +46,9 @@ Lead:
 
 `appsettings.json`:
 
-- `Sanctuary:Classes` – class list shown in the profile dropdown.
+- `Sanctuary:Classes` – class list offered by autocomplete and accepted on `/register`.
 - `Sanctuary:Parties` – party layout. Each party has a name and a list of slots; add/remove parties or slots to change party size.
-- `Events:TimeZone` / `Events:DateTimeFormat` – how Leads type event times (default `UTC`, `yyyy-MM-dd HH:mm`). Posts show Discord timestamps, so every viewer sees their own local time.
+- `Events:TimeZone` / `Events:DateTimeFormat` – only used when a Lead types plain text instead of a Discord timestamp code (default `UTC`, `yyyy-MM-dd HH:mm`). Posts always show Discord timestamps, so every viewer sees their own local time.
 - `Events:Sanctuaries` – sanctuary names offered in autocomplete; `Events:RestrictToKnownSanctuaries` to only allow those.
 - `Profile` – character name length and combat power / gear score ranges.
 - `AuditLog:Enabled` – basic log (sign up / withdraw / register times).

@@ -10,13 +10,13 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [RequireLead]
 [Group("event", "Manage sanctuary events")]
-public sealed class EventModule(EventService events, EventBoard board, IOptions<BotOptions> bot, IOptionsSnapshot<EventOptions> eventOpt)
+public sealed class EventModule(EventService events, EventBoard board, IOptions<BotOptions> bot)
     : InteractionModuleBase<SocketInteractionContext>
 {
     [SlashCommand("create", "Create a sanctuary event and post its sign-up message")]
     public async Task Create(
         [Summary("sanctuary", "Sanctuary name"), Autocomplete(typeof(SanctuaryAutocomplete))] string sanctuary,
-        [Summary("time", "Start time, e.g. 2026-12-01 20:00 (see Events:DateTimeFormat / TimeZone)")] string time,
+        [Summary("time", "Discord timestamp <t:unix:F>, unix seconds, or text like 2026-12-01 20:00")] string time,
         [Summary("note", "Optional note shown on the post")] string? note = null,
         [Summary("channel", "Where to post (default: this channel)")] ITextChannel? channel = null)
     {
@@ -30,7 +30,7 @@ public sealed class EventModule(EventService events, EventBoard board, IOptions<
         var result = await events.CreateAsync(Context.User.Id, sanctuary, time, note, target.Id);
         if (!result.Ok)
         {
-            await RespondAsync($"{result.Error}\nTime zone: `{eventOpt.Value.TimeZone}`, format: `{eventOpt.Value.DateTimeFormat}`.", ephemeral: true);
+            await RespondAsync(result.Error, ephemeral: true);
             return;
         }
 

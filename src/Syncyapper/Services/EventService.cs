@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Syncyapper.Data;
@@ -39,7 +40,7 @@ public sealed class EventService(
         if (note is { Length: > 0 } && note.Length > Opt.NoteMaxLength)
             return Result<SanctuaryEvent>.Fail($"Note can be at most {Opt.NoteMaxLength} characters.");
 
-        var parsed = ParseLocalTime(startsAt);
+        var parsed = ParseTime(startsAt);
         if (!parsed.Ok) return Result<SanctuaryEvent>.Fail(parsed.Error!);
         if (parsed.Value <= clock.GetUtcNow().UtcDateTime)
             return Result<SanctuaryEvent>.Fail("The event time is in the past.");
@@ -117,6 +118,28 @@ public sealed class EventService(
         return Result<SanctuaryEvent>.Success(ev);
     }
 
+    // Discord timestamp markup anywhere in the text: <t:1795871220> or <t:1795871220:F> (any style letter).
+    private static readonly Regex DiscordTimestamp = new(@"<t:(-?\d+)(?::[a-zA-Z])?>", RegexOptions.Compiled);
+    private static readonly Regex UnixSeconds = new(@"^\d{9,11}$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Accepts a Discord timestamp (&lt;t:unix:style&gt;), raw unix seconds, or text in Events:DateTimeFormat
+    /// interpreted in Events:TimeZone. Returns UTC.
+    /// </summary>
+    public Result<DateTime> ParseTime(string input)
+    {
+        input = input.Trim();
+        var m = DiscordTimestamp.Match(input);
+        var unixText = m.Success ? m.Groups[1].Value : UnixSeconds.IsMatch(input) ? input : null;
+        if (unixText is not null)
+        {
+            return long.TryParse(unixText, out var unix) && unix is >= 0 and <= 253402300799
+                ? Result<DateTime>.Success(DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime)
+                : Result<DateTime>.Fail("That timestamp is out of range.");
+        }
+        return ParseLocalTime(input);
+    }
+
     /// <summary>Parses a time typed in the configured zone/format into UTC.</summary>
     public Result<DateTime> ParseLocalTime(string input)
     {
@@ -125,7 +148,9 @@ public sealed class EventService(
         catch (TimeZoneNotFoundException) { return Result<DateTime>.Fail($"Configured time zone `{Opt.TimeZone}` is unknown. Fix Events:TimeZone."); }
 
         if (!DateTime.TryParseExact(input.Trim(), Opt.DateTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
-            return Result<DateTime>.Fail($"Use the format `{Opt.DateTimeFormat}` ({Opt.TimeZone}), e.g. `{clock.GetUtcNow().AddDays(1).ToString(Opt.DateTimeFormat, CultureInfo.InvariantCulture)}`.");
+            return Result<DateTime>.Fail(
+                $"Use a Discord timestamp like `<t:{clock.GetUtcNow().AddDays(1).ToUnixTimeSeconds()}:F>`, unix seconds, " +
+                $"or `{Opt.DateTimeFormat}` in {Opt.TimeZone}, e.g. `{clock.GetUtcNow().AddDays(1).ToString(Opt.DateTimeFormat, CultureInfo.InvariantCulture)}`.");
 
         if (zone.IsInvalidTime(local))
             return Result<DateTime>.Fail("That time doesn't exist in this time zone (clock change).");
