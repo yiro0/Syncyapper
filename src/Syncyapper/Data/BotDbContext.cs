@@ -14,15 +14,11 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
         b.Entity<Member>(e =>
         {
             e.HasIndex(m => m.DiscordUserId).IsUnique();
-            e.Property(m => m.CharacterName).HasMaxLength(32);
-            e.Property(m => m.Class).HasMaxLength(32);
         });
 
         b.Entity<SanctuaryEvent>(e =>
         {
             e.ToTable("Events");
-            e.Property(x => x.Sanctuary).HasMaxLength(100);
-            e.Property(x => x.Note).HasMaxLength(500);
             e.Property(x => x.Status).HasConversion<string>();
             e.HasIndex(x => x.StartsAtUtc);
         });
@@ -38,7 +34,6 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
         b.Entity<AuditEntry>(e =>
         {
             e.HasIndex(a => a.AtUtc);
-            e.Property(a => a.Action).HasMaxLength(64);
         });
     }
 }

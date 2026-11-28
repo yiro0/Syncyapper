@@ -14,6 +14,15 @@ public sealed class SanctuaryOptions
     public List<PartyTemplate> Parties { get; set; } = [];
 }
 
+public sealed class ProfileOptions
+{
+    public int CharacterNameMaxLength { get; set; } = 32;
+    public int CombatPowerMin { get; set; } = 0;
+    public int CombatPowerMax { get; set; } = 10_000_000;
+    public int GearScoreMin { get; set; } = 0;
+    public int GearScoreMax { get; set; } = 100_000;
+}
+
 public sealed class PartyTemplate
 {
     public string Name { get; set; } = "";

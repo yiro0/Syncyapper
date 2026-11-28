@@ -64,3 +64,4 @@ nunit-*.xml
 appsettings.Local.json
 bot-token.txt
 *token*.txt
+.claude/settings.local.json

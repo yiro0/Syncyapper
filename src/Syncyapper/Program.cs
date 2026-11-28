@@ -9,6 +9,7 @@ using Serilog;
 using Syncyapper;
 using Syncyapper.Bot;
 using Syncyapper.Data;
+using Syncyapper.Services;
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -23,6 +24,10 @@ builder.Services.AddSerilog(cfg => cfg.ReadFrom.Configuration(builder.Configurat
 builder.Services.Configure<BotOptions>(builder.Configuration.GetSection("Bot"));
 builder.Services.Configure<SanctuaryOptions>(builder.Configuration.GetSection("Sanctuary"));
 builder.Services.Configure<AuditLogOptions>(builder.Configuration.GetSection("AuditLog"));
+builder.Services.Configure<ProfileOptions>(builder.Configuration.GetSection("Profile"));
+
+builder.Services.AddScoped<AuditLog>();
+builder.Services.AddScoped<MemberService>();
 
 builder.Services.AddDbContext<BotDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Default")));

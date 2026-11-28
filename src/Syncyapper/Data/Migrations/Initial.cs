@@ -21,7 +21,7 @@ namespace Syncyapper.Data.Migrations
                     ActorUserId = table.Column<ulong>(type: "INTEGER", nullable: false),
                     TargetUserId = table.Column<ulong>(type: "INTEGER", nullable: true),
                     EventId = table.Column<int>(type: "INTEGER", nullable: true),
-                    Action = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    Action = table.Column<string>(type: "TEXT", nullable: false),
                     Details = table.Column<string>(type: "TEXT", nullable: true)
                 },
                 constraints: table =>
@@ -35,9 +35,9 @@ namespace Syncyapper.Data.Migrations
                 {
                     Id = table.Column<int>(type: "INTEGER", nullable: false)
                         .Annotation("Sqlite:Autoincrement", true),
-                    Sanctuary = table.Column<string>(type: "TEXT", maxLength: 100, nullable: false),
+                    Sanctuary = table.Column<string>(type: "TEXT", nullable: false),
                     StartsAtUtc = table.Column<DateTime>(type: "TEXT", nullable: false),
-                    Note = table.Column<string>(type: "TEXT", maxLength: 500, nullable: true),
+                    Note = table.Column<string>(type: "TEXT", nullable: true),
                     Status = table.Column<string>(type: "TEXT", nullable: false),
                     ChannelId = table.Column<ulong>(type: "INTEGER", nullable: false),
                     MessageId = table.Column<ulong>(type: "INTEGER", nullable: false),
@@ -56,8 +56,8 @@ namespace Syncyapper.Data.Migrations
                     Id = table.Column<int>(type: "INTEGER", nullable: false)
                         .Annotation("Sqlite:Autoincrement", true),
                     DiscordUserId = table.Column<ulong>(type: "INTEGER", nullable: false),
-                    CharacterName = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
-                    Class = table.Column<string>(type: "TEXT", maxLength: 32, nullable: false),
+                    CharacterName = table.Column<string>(type: "TEXT", nullable: false),
+                    Class = table.Column<string>(type: "TEXT", nullable: false),
                     CombatPower = table.Column<int>(type: "INTEGER", nullable: false),
                     GearScore = table.Column<int>(type: "INTEGER", nullable: false),
                     IsRegistered = table.Column<bool>(type: "INTEGER", nullable: false),

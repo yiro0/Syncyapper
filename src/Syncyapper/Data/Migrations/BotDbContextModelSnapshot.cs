@@ -25,7 +25,6 @@ namespace Syncyapper.Data.Migrations
 
                     b.Property<string>("Action")
                         .IsRequired()
-                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<ulong>("ActorUserId")
@@ -58,12 +57,10 @@ namespace Syncyapper.Data.Migrations
 
                     b.Property<string>("CharacterName")
                         .IsRequired()
-                        .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Class")
                         .IsRequired()
-                        .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("CombatPower")
@@ -111,12 +108,10 @@ namespace Syncyapper.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Note")
-                        .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Sanctuary")
                         .IsRequired()
-                        .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("StartsAtUtc")
