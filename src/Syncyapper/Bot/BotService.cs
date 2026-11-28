@@ -5,6 +5,7 @@ using Discord.WebSocket;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Syncyapper.Modules;
 
 namespace Syncyapper.Bot;
 
@@ -14,6 +15,7 @@ public sealed class BotService(
     InteractionService interactions,
     IServiceProvider services,
     IOptions<BotOptions> options,
+    IOptionsMonitor<SanctuaryOptions> sanctuary,
     ILogger<BotService> logger) : IHostedService
 {
     private readonly BotOptions _opt = options.Value;
@@ -24,6 +26,16 @@ public sealed class BotService(
             throw new InvalidOperationException(
                 "Bot:Token is missing. From the repo root run: dotnet user-secrets set \"Bot:Token\" \"<token>\" --project src/Syncyapper " +
                 "(or set the SYNCY_Bot__Token environment variable, or put it in src/Syncyapper/appsettings.Local.json).");
+
+        var missing = new List<string>();
+        if (_opt.GuildId == 0) missing.Add("Bot:GuildId");
+        if (_opt.LeadRoleId == 0) missing.Add("Bot:LeadRoleId");
+        if (_opt.MemberRoleId == 0) missing.Add("Bot:MemberRoleId");
+        if (sanctuary.CurrentValue.Classes.Count == 0) missing.Add("Sanctuary:Classes");
+        if (missing.Count > 0)
+            throw new InvalidOperationException($"Missing config: {string.Join(", ", missing)}.");
+
+        interactions.AddTypeConverter<CharacterClass>(new CharacterClassConverter(sanctuary));
 
         client.Log += LogDiscord;
         interactions.Log += LogDiscord;
@@ -44,7 +56,6 @@ public sealed class BotService(
 
     private async Task OnReady()
     {
-        // Guild-scoped registration updates instantly (global commands can take up to an hour).
         await interactions.RegisterCommandsToGuildAsync(_opt.GuildId);
         logger.LogInformation("Logged in as {User}, commands registered to guild {Guild}", client.CurrentUser, _opt.GuildId);
     }
@@ -75,8 +86,12 @@ public sealed class BotService(
             _ => result.ErrorReason
         };
 
-        if (result.Error is InteractionCommandError.Exception)
-            logger.LogError("Command {Command} failed: {Reason}", command?.Name, result.ErrorReason);
+        if (result is ExecuteResult { Exception: { } ex })
+            logger.LogError(ex, "Command {Command} by {User} failed", command?.Name, ctx.User.Id);
+        else if (result.Error is InteractionCommandError.Exception)
+            logger.LogError("Command {Command} by {User} failed: {Reason}", command?.Name, ctx.User.Id, result.ErrorReason);
+        else
+            logger.LogDebug("Command {Command} rejected: {Error} {Reason}", command?.Name, result.Error, result.ErrorReason);
 
         if (!ctx.Interaction.HasResponded)
             await ctx.Interaction.RespondAsync(message, ephemeral: true);

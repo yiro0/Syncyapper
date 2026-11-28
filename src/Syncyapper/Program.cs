@@ -5,15 +5,20 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Serilog;
 using Syncyapper;
 using Syncyapper.Bot;
 using Syncyapper.Data;
 using Syncyapper.Services;
 
-var builder = Host.CreateApplicationBuilder(args);
+Directory.SetCurrentDirectory(AppContext.BaseDirectory);
+var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+{
+    Args = args,
+    ContentRootPath = AppContext.BaseDirectory
+});
 
-// appsettings.json -> appsettings.Local.json (git-ignored) -> user-secrets -> env vars (SYNCY_Bot__Token etc.)
 builder.Configuration
     .AddJsonFile("appsettings.Local.json", optional: true)
     .AddUserSecrets<Program>(optional: true)
@@ -34,8 +39,10 @@ builder.Services.AddScoped<EventService>();
 builder.Services.AddScoped<EventBoard>();
 builder.Services.AddScoped<PartyService>();
 
-builder.Services.AddDbContext<BotDbContext>(o =>
-    o.UseSqlite(builder.Configuration.GetConnectionString("Default")));
+var connectionString = builder.Configuration.GetConnectionString("Default");
+if (string.IsNullOrWhiteSpace(connectionString))
+    throw new InvalidOperationException("ConnectionStrings:Default is missing (appsettings.json not loaded?). Without it SQLite would use a throw-away database.");
+builder.Services.AddDbContext<BotDbContext>(o => o.UseSqlite(connectionString));
 
 builder.Services.AddSingleton(new DiscordSocketClient(new DiscordSocketConfig
 {
@@ -55,6 +62,9 @@ using (var scope = host.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<BotDbContext>();
     await db.Database.MigrateAsync();
+    var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
+    log.LogInformation("Config and logs folder: {Folder}", builder.Environment.ContentRootPath);
+    log.LogInformation("Database: {Path}", Path.GetFullPath(db.Database.GetDbConnection().DataSource));
 }
 
 await host.RunAsync();

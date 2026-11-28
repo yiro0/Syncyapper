@@ -84,6 +84,12 @@ public sealed class MemberService(
 
     public IReadOnlyList<string> Classes => sanctuary.Value.Classes;
 
+    /// <summary>Parses "209.1k", "209,1", "209100"... into a whole number.</summary>
+    public Result<int> ParseCombatPower(string input) =>
+        CombatPower.TryParse(input, profile.Value.CombatPowerThousandsBelow, out var cp)
+            ? Result<int>.Success(cp)
+            : Result<int>.Fail($"Couldn't read combat power `{input}`. Examples: `209.1k`, `209,1`, `209100`.");
+
     private string? Validate(ProfileInput input, bool requireAll)
     {
         var p = profile.Value;
@@ -118,5 +124,5 @@ public sealed class MemberService(
         if (input.GearScore is { } gs) m.GearScore = gs;
     }
 
-    private static string Describe(Member m) => $"{m.CharacterName} / {m.Class} / CP {m.CombatPower} / GS {m.GearScore}";
+    private static string Describe(Member m) => $"{m.CharacterName} / {m.Class} / CP {CombatPower.Format(m.CombatPower)} / GS {m.GearScore}";
 }

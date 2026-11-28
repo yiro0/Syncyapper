@@ -36,6 +36,9 @@ public sealed class ProfileOptions
     public int CharacterNameMaxLength { get; set; } = 32;
     public int CombatPowerMin { get; set; } = 0;
     public int CombatPowerMax { get; set; } = 10_000_000;
+
+    /// <summary>Combat power typed without k/m and below this number is read as thousands (209.1 → 209 100).</summary>
+    public int CombatPowerThousandsBelow { get; set; } = 10_000;
     public int GearScoreMin { get; set; } = 0;
     public int GearScoreMax { get; set; } = 100_000;
 }

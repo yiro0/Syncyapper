@@ -10,7 +10,6 @@ namespace Syncyapper.Services;
 /// <summary>Renders an event's sign-up post (embed + buttons) and keeps the posted message in sync.</summary>
 public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<SanctuaryOptions> sanctuary, ILogger<EventBoard> logger)
 {
-    // Discord limits: 25 fields per embed, 1024 chars per field value, 6000 chars per embed.
     private const int DiscordMaxFields = 25;
     private const int DiscordFieldMax = 1024;
     private const int DiscordEmbedMax = 6000;
@@ -24,7 +23,6 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
     /// <summary>The public sign-up post: parties, unassigned, tentative, declined.</summary>
     public Embed BuildEmbed(SanctuaryEvent ev)
     {
-        // Try with full details first; fall back to a compact layout if Discord's size limit is hit.
         foreach (var detailed in new[] { true, false })
         {
             var eb = Header(ev, ev.Sanctuary + StatusSuffix(ev.Status));
@@ -131,7 +129,7 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
         var m = s.Member;
         var tentative = s.Status == SignupStatus.Tentative ? " *(tentative)*" : "";
         return detailed
-            ? $"<@{m.DiscordUserId}> {m.CharacterName} · {m.Class} · CP {m.CombatPower:N0}{tentative}"
+            ? $"<@{m.DiscordUserId}> {m.CharacterName} · {m.Class} · CP {CombatPower.Format(m.CombatPower)}{tentative}"
             : $"{m.CharacterName} ({m.Class}){tentative}";
     }
 

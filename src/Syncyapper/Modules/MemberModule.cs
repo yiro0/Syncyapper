@@ -14,11 +14,17 @@ public sealed class RegistrationModule(MemberService members) : InteractionModul
     [SlashCommand("register", "Register your character with the bot")]
     public async Task Register(
         [Summary("character", "Character name")] string character,
-        [Summary("class", "Your class"), Autocomplete(typeof(ClassAutocomplete))] string @class,
-        [Summary("cp", "Combat power")] int combatPower,
-        [Summary("gs", "Gear score")] int gearScore)
+        [Summary("class", "Your class")] CharacterClass @class,
+        [Summary("cp", CpHelp.Text)] string combatPower,
+        [Summary("gs", "Gear score, whole number e.g. 300")] int gearScore)
     {
-        var result = await members.RegisterAsync(Context.User.Id, new ProfileInput(character, @class, combatPower, gearScore));
+        var cp = members.ParseCombatPower(combatPower);
+        if (!cp.Ok)
+        {
+            await RespondAsync(cp.Error, ephemeral: true);
+            return;
+        }
+        var result = await members.RegisterAsync(Context.User.Id, new ProfileInput(character, @class.Name, cp.Value, gearScore));
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -46,11 +52,22 @@ public sealed class MemberModule(MemberService members, IOptions<BotOptions> bot
     [SlashCommand("update", "Update your character details (only fill what changed)")]
     public async Task Update(
         [Summary("character", "Character name")] string? character = null,
-        [Summary("class", "Your class"), Autocomplete(typeof(ClassAutocomplete))] string? @class = null,
-        [Summary("cp", "Combat power")] int? combatPower = null,
-        [Summary("gs", "Gear score")] int? gearScore = null)
+        [Summary("class", "Your class")] CharacterClass? @class = null,
+        [Summary("cp", CpHelp.Text)] string? combatPower = null,
+        [Summary("gs", "Gear score, whole number e.g. 300")] int? gearScore = null)
     {
-        var result = await members.UpdateAsync(Context.User.Id, new ProfileInput(character, @class, combatPower, gearScore));
+        int? cpValue = null;
+        if (combatPower is not null)
+        {
+            var cp = members.ParseCombatPower(combatPower);
+            if (!cp.Ok)
+            {
+                await RespondAsync(cp.Error, ephemeral: true);
+                return;
+            }
+            cpValue = cp.Value;
+        }
+        var result = await members.UpdateAsync(Context.User.Id, new ProfileInput(character, @class?.Name, cpValue, gearScore));
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -80,13 +97,18 @@ public sealed class MemberModule(MemberService members, IOptions<BotOptions> bot
     }
 }
 
+internal static class CpHelp
+{
+    public const string Text = "Combat power: 209.1k, 209,1 or 209100 (small numbers = thousands)";
+}
+
 internal static class MemberEmbeds
 {
     public static Embed Profile(Member m, IUser user) => new EmbedBuilder()
         .WithAuthor(user)
         .WithTitle(m.CharacterName)
         .AddField("Class", m.Class, inline: true)
-        .AddField("Combat power", m.CombatPower.ToString("N0"), inline: true)
+        .AddField("Combat power", CombatPower.Format(m.CombatPower), inline: true)
         .AddField("Gear score", m.GearScore.ToString("N0"), inline: true)
         .AddField("Status", m.IsRegistered ? "Registered" : "Unregistered", inline: true)
         .WithFooter("Last updated")
