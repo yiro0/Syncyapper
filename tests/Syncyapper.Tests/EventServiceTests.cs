@@ -20,7 +20,6 @@ public sealed class EventServiceTests : IDisposable
     public async Task Create_converts_configured_local_time_to_utc()
     {
         var ev = await NewEvent();
-        // Warsaw is UTC+1 in December
         Assert.Equal(new DateTime(2026, 12, 1, 19, 0, 0), ev.StartsAtUtc);
         Assert.Contains(_t.Db.AuditEntries, a => a.Action == "event-create");
     }
@@ -32,7 +31,7 @@ public sealed class EventServiceTests : IDisposable
     [InlineData("1795871220")]
     public async Task Create_accepts_discord_timestamps_regardless_of_time_zone(string time)
     {
-        _t.Events.TimeZone = "America/New_York"; // must not matter
+        _t.Events.TimeZone = "America/New_York";
         var r = await _t.EventsSvc().CreateAsync(Lead, "X", time, null, 99);
         Assert.True(r.Ok, r.Error);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1795871220).UtcDateTime, r.Value!.StartsAtUtc);
@@ -77,7 +76,7 @@ public sealed class EventServiceTests : IDisposable
         var svc = _t.EventsSvc();
 
         Assert.True((await svc.RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
-        Assert.False((await svc.RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok); // same again
+        Assert.False((await svc.RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
         Assert.True((await svc.RespondAsync(ev.Id, Alice, SignupStatus.Tentative)).Ok);
         Assert.Equal(SignupStatus.Tentative, (await _t.Db.Signups.SingleAsync()).Status);
 

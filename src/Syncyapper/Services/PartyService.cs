@@ -33,7 +33,6 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
         if (signup.PartyIndex == partyIndex && signup.SlotIndex == slotIndex)
             return Result<AssignOutcome>.Fail("They're already in that slot.");
 
-        // Whoever holds the slot goes to the mover's old slot (swap) or back to unassigned.
         var occupant = ev.Signups.FirstOrDefault(s => s != signup && s.PartyIndex == partyIndex && s.SlotIndex == slotIndex);
         if (occupant is not null)
         {

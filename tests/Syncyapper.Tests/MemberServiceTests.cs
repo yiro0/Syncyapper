@@ -80,7 +80,7 @@ public sealed class MemberServiceTests : IDisposable
 
         Assert.True(r.Ok, r.Error);
         Assert.Equal(1, r.Value);
-        Assert.Single(_t.Db.Signups, s => s.EventId == closed.Id); // history kept
+        Assert.Single(_t.Db.Signups, s => s.EventId == closed.Id);
         Assert.False((await svc.UpdateAsync(User, new ProfileInput("Z", null, null, null))).Ok);
 
         var again = await svc.RegisterAsync(User, new ProfileInput("Yiro", "Chanter", 2, 2));

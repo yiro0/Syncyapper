@@ -118,7 +118,6 @@ public sealed class EventService(
         return Result<SanctuaryEvent>.Success(ev);
     }
 
-    // Discord timestamp markup anywhere in the text: <t:1795871220> or <t:1795871220:F> (any style letter).
     private static readonly Regex DiscordTimestamp = new(@"<t:(-?\d+)(?::[a-zA-Z])?>", RegexOptions.Compiled);
     private static readonly Regex UnixSeconds = new(@"^\d{9,11}$", RegexOptions.Compiled);
 

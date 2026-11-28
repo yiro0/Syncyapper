@@ -23,7 +23,6 @@ public sealed class SignupModule(EventService events, EventBoard board) : Intera
         [Summary("response", "Default: Sign up")] SignupChoice response = SignupChoice.SignedUp) =>
         Handle(eventId, response);
 
-    // Buttons on the event post: evt:<id>:<action>
     [ComponentInteraction(EventBoard.ButtonPrefix + ":*:*", ignoreGroupNames: true)]
     public Task Button(int eventId, string action) => Handle(eventId, action switch
     {

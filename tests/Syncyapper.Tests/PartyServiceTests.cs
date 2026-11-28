@@ -37,8 +37,8 @@ public sealed class PartyServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(2, 0)]  // no third party in layout
-    [InlineData(0, 5)]  // P1 has 5 slots
+    [InlineData(2, 0)]
+    [InlineData(0, 5)]
     [InlineData(-1, 0)]
     public async Task Assign_rejects_positions_outside_layout(int party, int slot)
     {
