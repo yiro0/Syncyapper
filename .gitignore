@@ -55,3 +55,12 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# IDE / local
+.idea/
+*.db
+*.db-shm
+*.db-wal
+appsettings.Local.json
+bot-token.txt
+*token*.txt

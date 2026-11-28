@@ -1,0 +1,80 @@
+namespace Syncyapper.Data;
+
+public sealed class Member
+{
+    public int Id { get; set; }
+    public ulong DiscordUserId { get; set; }
+    public string CharacterName { get; set; } = "";
+    public string Class { get; set; } = "";
+    public int CombatPower { get; set; }
+    public int GearScore { get; set; }
+
+    /// <summary>False after /unregister: can't sign up and won't be pinged.</summary>
+    public bool IsRegistered { get; set; } = true;
+
+    public DateTime RegisteredAtUtc { get; set; }
+    public DateTime UpdatedAtUtc { get; set; }
+
+    public List<Signup> Signups { get; set; } = [];
+}
+
+public enum EventStatus
+{
+    Open,
+    Closed,
+    Cancelled
+}
+
+public sealed class SanctuaryEvent
+{
+    public int Id { get; set; }
+    public string Sanctuary { get; set; } = "";
+    public DateTime StartsAtUtc { get; set; }
+    public string? Note { get; set; }
+    public EventStatus Status { get; set; } = EventStatus.Open;
+
+    public ulong ChannelId { get; set; }
+    public ulong MessageId { get; set; }
+    public ulong CreatedByUserId { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+
+    public List<Signup> Signups { get; set; } = [];
+}
+
+public enum SignupStatus
+{
+    SignedUp,
+    Tentative,
+    Declined
+}
+
+public sealed class Signup
+{
+    public int Id { get; set; }
+
+    public int EventId { get; set; }
+    public SanctuaryEvent Event { get; set; } = null!;
+
+    public int MemberId { get; set; }
+    public Member Member { get; set; } = null!;
+
+    public SignupStatus Status { get; set; }
+    public DateTime SignedAtUtc { get; set; }
+
+    /// <summary>Index into SanctuaryOptions.Parties, null = not assigned yet.</summary>
+    public int? PartyIndex { get; set; }
+
+    /// <summary>Index into that party's Slots.</summary>
+    public int? SlotIndex { get; set; }
+}
+
+public sealed class AuditEntry
+{
+    public int Id { get; set; }
+    public DateTime AtUtc { get; set; }
+    public ulong ActorUserId { get; set; }
+    public ulong? TargetUserId { get; set; }
+    public int? EventId { get; set; }
+    public string Action { get; set; } = "";
+    public string? Details { get; set; }
+}
