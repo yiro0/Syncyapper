@@ -41,6 +41,8 @@ public sealed class TestDb : IDisposable
 
     public PartyService Parties() => new(Db, AuditLog(), Snap(Sanctuary));
 
+    public EventBoard Board() => new(new DiscordSocketClient(), Snap(Sanctuary), NullLogger<EventBoard>.Instance);
+
     public EventService EventsSvc() => new(Db, AuditLog(), Clock, Snap(Events));
 
     private static IOptionsSnapshot<T> Snap<T>(T value) where T : class => new StaticSnapshot<T>(value);

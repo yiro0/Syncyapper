@@ -38,7 +38,7 @@ Member:
 
 Lead:
 
-- `/event create sanctuary time [note] [channel]` – posts the sign-up message with buttons. `time` accepts a Discord timestamp code (`<t:1795871220:F>`, e.g. from hammertime.cyou), unix seconds, or plain text in `Events:DateTimeFormat`
+- `/event create sanctuary time [note] [channel]` – posts the sign-up message with buttons. The post shows the parties, unassigned, tentative and declined lists and updates live. `time` accepts a Discord timestamp code (`<t:1795871220:F>`, e.g. from hammertime.cyou), unix seconds, or plain text in `Events:DateTimeFormat`
 - `/event list` – open events with response counts
 - `/event close | cancel | reopen event`
 - `/party assign event user party slot` – place a signed-up/tentative member; slot autocomplete shows who holds each slot; a taken slot is swapped

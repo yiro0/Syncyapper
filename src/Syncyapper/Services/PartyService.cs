@@ -81,8 +81,10 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
     }
 
     /// <summary>True if the stored position still exists in the current layout (config may have changed).</summary>
-    public bool IsPlaced(Signup s) =>
-        s.PartyIndex is { } p && s.SlotIndex is { } i && p < Layout.Count && i < Layout[p].Slots.Count;
+    public bool IsPlaced(Signup s) => IsPlaced(Layout, s);
+
+    public static bool IsPlaced(IReadOnlyList<PartyTemplate> layout, Signup s) =>
+        s.PartyIndex is { } p && s.SlotIndex is { } i && p >= 0 && i >= 0 && p < layout.Count && i < layout[p].Slots.Count;
 
     public string SlotName(int? party, int? slot) =>
         party is { } p && slot is { } i && p < Layout.Count && i < Layout[p].Slots.Count
