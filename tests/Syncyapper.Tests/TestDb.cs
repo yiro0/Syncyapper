@@ -28,12 +28,23 @@ public sealed class TestDb : IDisposable
 
     public MemberService Members() => new(Db, AuditLog(), Snap(Sanctuary), Snap(Profile));
 
+    public EventOptions Events { get; } = new() { TimeZone = "Europe/Warsaw", DateTimeFormat = "yyyy-MM-dd HH:mm" };
+    public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
+
+    public EventService EventsSvc() => new(Db, AuditLog(), Clock, Snap(Events));
+
     private static IOptionsSnapshot<T> Snap<T>(T value) where T : class => new StaticSnapshot<T>(value);
 
     private sealed class StaticSnapshot<T>(T value) : IOptionsSnapshot<T> where T : class
     {
         public T Value => value;
         public T Get(string? name) => value;
+    }
+
+    public sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     public void Dispose()

@@ -1,0 +1,95 @@
+using Microsoft.EntityFrameworkCore;
+using Syncyapper.Data;
+using Syncyapper.Services;
+
+namespace Syncyapper.Tests;
+
+public sealed class EventServiceTests : IDisposable
+{
+    private readonly TestDb _t = new();
+    private const ulong Lead = 1, Alice = 2, Bob = 3;
+
+    private async Task<SanctuaryEvent> NewEvent()
+    {
+        var r = await _t.EventsSvc().CreateAsync(Lead, "Sanctuary A", "2026-12-01 20:00", null, 99);
+        Assert.True(r.Ok, r.Error);
+        return r.Value!;
+    }
+
+    [Fact]
+    public async Task Create_converts_configured_local_time_to_utc()
+    {
+        var ev = await NewEvent();
+        // Warsaw is UTC+1 in December
+        Assert.Equal(new DateTime(2026, 12, 1, 19, 0, 0), ev.StartsAtUtc);
+        Assert.Contains(_t.Db.AuditEntries, a => a.Action == "event-create");
+    }
+
+    [Theory]
+    [InlineData("01.12.2026 20:00", "format")]
+    [InlineData("2026-11-01 20:00", "past")]
+    public async Task Create_rejects_bad_time(string time, string expected)
+    {
+        var r = await _t.EventsSvc().CreateAsync(Lead, "X", time, null, 99);
+        Assert.False(r.Ok);
+        Assert.Contains(expected, r.Error);
+    }
+
+    [Fact]
+    public async Task Create_uses_known_name_casing_and_can_restrict()
+    {
+        _t.Events.Sanctuaries = ["Altar of Avarice"];
+        var r = await _t.EventsSvc().CreateAsync(Lead, "altar of avarice", "2026-12-01 20:00", null, 99);
+        Assert.Equal("Altar of Avarice", r.Value!.Sanctuary);
+
+        _t.Events.RestrictToKnownSanctuaries = true;
+        Assert.False((await _t.EventsSvc().CreateAsync(Lead, "Other", "2026-12-01 20:00", null, 99)).Ok);
+    }
+
+    [Fact]
+    public async Task Respond_requires_registration()
+    {
+        var ev = await NewEvent();
+        var r = await _t.EventsSvc().RespondAsync(ev.Id, Alice, SignupStatus.SignedUp);
+        Assert.False(r.Ok);
+        Assert.Contains("register", r.Error);
+    }
+
+    [Fact]
+    public async Task Respond_signs_up_changes_and_withdraws()
+    {
+        var ev = await NewEvent();
+        await _t.Members().RegisterAsync(Alice, new ProfileInput("Alice", "Cleric", 1, 1));
+        var svc = _t.EventsSvc();
+
+        Assert.True((await svc.RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+        Assert.False((await svc.RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok); // same again
+        Assert.True((await svc.RespondAsync(ev.Id, Alice, SignupStatus.Tentative)).Ok);
+        Assert.Equal(SignupStatus.Tentative, (await _t.Db.Signups.SingleAsync()).Status);
+
+        Assert.True((await svc.RespondAsync(ev.Id, Alice, null)).Ok);
+        Assert.Empty(_t.Db.Signups);
+        Assert.Contains(_t.Db.AuditEntries, a => a.Action == "signup-signedup");
+        Assert.Contains(_t.Db.AuditEntries, a => a.Action == "withdraw");
+    }
+
+    [Fact]
+    public async Task Respond_blocked_when_closed_and_after_unregister()
+    {
+        var ev = await NewEvent();
+        await _t.Members().RegisterAsync(Alice, new ProfileInput("Alice", "Cleric", 1, 1));
+        await _t.Members().RegisterAsync(Bob, new ProfileInput("Bob", "Chanter", 1, 1));
+        await _t.Members().UnregisterAsync(Bob);
+
+        Assert.False((await _t.EventsSvc().RespondAsync(ev.Id, Bob, SignupStatus.SignedUp)).Ok);
+
+        Assert.True((await _t.EventsSvc().CloseAsync(ev.Id, Lead)).Ok);
+        Assert.False((await _t.EventsSvc().RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+        Assert.Empty(await _t.EventsSvc().ListOpenAsync());
+
+        Assert.True((await _t.EventsSvc().ReopenAsync(ev.Id, Lead)).Ok);
+        Assert.True((await _t.EventsSvc().RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+    }
+
+    public void Dispose() => _t.Dispose();
+}
