@@ -21,7 +21,9 @@ public sealed class BotService(
     public async Task StartAsync(CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(_opt.Token))
-            throw new InvalidOperationException("Bot:Token is missing. Set it with: dotnet user-secrets set \"Bot:Token\" \"<token>\"");
+            throw new InvalidOperationException(
+                "Bot:Token is missing. From the repo root run: dotnet user-secrets set \"Bot:Token\" \"<token>\" --project src/Syncyapper " +
+                "(or set the SYNCY_Bot__Token environment variable, or put it in src/Syncyapper/appsettings.Local.json).");
 
         client.Log += LogDiscord;
         interactions.Log += LogDiscord;

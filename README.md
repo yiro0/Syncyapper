@@ -9,11 +9,11 @@ Discord sign-up bot for Aion 2 Sanctuary runs. C# / .NET 10, Discord.Net, SQLite
 3. Put your IDs and token in user-secrets (never commit the token):
 
 ```powershell
-cd src/Syncyapper
-dotnet user-secrets set "Bot:Token" "<bot token>"
-dotnet user-secrets set "Bot:GuildId" "<server id>"
-dotnet user-secrets set "Bot:LeadRoleId" "<lead role id>"
-dotnet user-secrets set "Bot:MemberRoleId" "<member role id>"
+# run from the repo root
+dotnet user-secrets set "Bot:Token" "<bot token>" --project src/Syncyapper
+dotnet user-secrets set "Bot:GuildId" "<server id>" --project src/Syncyapper
+dotnet user-secrets set "Bot:LeadRoleId" "<lead role id>" --project src/Syncyapper
+dotnet user-secrets set "Bot:MemberRoleId" "<member role id>" --project src/Syncyapper
 ```
 
 Alternatively copy the `Bot` section into `src/Syncyapper/appsettings.Local.json` (git-ignored).
