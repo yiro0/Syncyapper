@@ -26,12 +26,31 @@ dotnet run --project src/Syncyapper
 
 The SQLite database (`syncyapper.db`) is created/migrated on start. Logs go to the console and `logs/`.
 
+## Commands
+
+Member:
+
+- `/register character class cp gs` – register your character (required before signing up)
+- `/member update` – change any of your details
+- `/member view [user]` – your profile (Leads can view anyone)
+- `/signup event [response]` – sign up / tentative / decline / withdraw (same as the buttons on the event post)
+- `/unregister` – leave all open events; no sign ups or pings until you `/register` again
+
+Lead:
+
+- `/event create sanctuary time [note] [channel]` – posts the sign-up message with buttons
+- `/event list` – open events with response counts
+- `/event close | cancel | reopen event`
+
 ## Configuration
 
 `appsettings.json`:
 
 - `Sanctuary:Classes` – class list shown in the profile dropdown.
 - `Sanctuary:Parties` – party layout. Each party has a name and a list of slots; add/remove parties or slots to change party size.
+- `Events:TimeZone` / `Events:DateTimeFormat` – how Leads type event times (default `UTC`, `yyyy-MM-dd HH:mm`). Posts show Discord timestamps, so every viewer sees their own local time.
+- `Events:Sanctuaries` – sanctuary names offered in autocomplete; `Events:RestrictToKnownSanctuaries` to only allow those.
+- `Profile` – character name length and combat power / gear score ranges.
 - `AuditLog:Enabled` – basic log (sign up / withdraw / register times).
 - `AuditLog:Verbose` – broader log (party moves, notifications, profile edits).
 - `AuditLog:ChannelId` – optional Discord channel to mirror the log into (0 = off).
@@ -42,3 +61,5 @@ The SQLite database (`syncyapper.db`) is created/migrated on start. Logs go to t
 dotnet tool restore
 dotnet ef migrations add <Name> --project src/Syncyapper -o Data/Migrations
 ```
+
+Then rename the generated `<timestamp>_<Name>.cs` / `.Designer.cs` files to `<Name>.cs` / `<Name>.Designer.cs` (no ids in file names).

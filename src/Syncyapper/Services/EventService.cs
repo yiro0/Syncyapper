@@ -1,0 +1,143 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Syncyapper.Data;
+
+namespace Syncyapper.Services;
+
+public sealed class EventService(
+    BotDbContext db,
+    AuditLog audit,
+    TimeProvider clock,
+    IOptionsSnapshot<EventOptions> options)
+{
+    private EventOptions Opt => options.Value;
+
+    public Task<SanctuaryEvent?> GetAsync(int eventId) =>
+        db.Events
+            .Include(e => e.Signups).ThenInclude(s => s.Member)
+            .FirstOrDefaultAsync(e => e.Id == eventId);
+
+    public Task<List<SanctuaryEvent>> ListOpenAsync() =>
+        db.Events
+            .Include(e => e.Signups)
+            .Where(e => e.Status == EventStatus.Open)
+            .OrderBy(e => e.StartsAtUtc)
+            .ToListAsync();
+
+    public async Task<Result<SanctuaryEvent>> CreateAsync(ulong leadId, string sanctuary, string startsAt, string? note, ulong channelId)
+    {
+        sanctuary = sanctuary.Trim();
+        if (sanctuary.Length == 0)
+            return Result<SanctuaryEvent>.Fail("Sanctuary name is required.");
+
+        var known = Opt.Sanctuaries.FirstOrDefault(s => string.Equals(s, sanctuary, StringComparison.OrdinalIgnoreCase));
+        if (known is not null) sanctuary = known;
+        else if (Opt.RestrictToKnownSanctuaries)
+            return Result<SanctuaryEvent>.Fail($"Unknown sanctuary `{sanctuary}`. Known: {string.Join(", ", Opt.Sanctuaries)}.");
+
+        if (note is { Length: > 0 } && note.Length > Opt.NoteMaxLength)
+            return Result<SanctuaryEvent>.Fail($"Note can be at most {Opt.NoteMaxLength} characters.");
+
+        var parsed = ParseLocalTime(startsAt);
+        if (!parsed.Ok) return Result<SanctuaryEvent>.Fail(parsed.Error!);
+        if (parsed.Value <= clock.GetUtcNow().UtcDateTime)
+            return Result<SanctuaryEvent>.Fail("The event time is in the past.");
+
+        var ev = new SanctuaryEvent
+        {
+            Sanctuary = sanctuary,
+            StartsAtUtc = parsed.Value,
+            Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
+            ChannelId = channelId,
+            CreatedByUserId = leadId,
+            CreatedAtUtc = clock.GetUtcNow().UtcDateTime
+        };
+        db.Events.Add(ev);
+        await db.SaveChangesAsync();
+
+        await audit.BasicAsync(leadId, "event-create", eventId: ev.Id, details: $"{ev.Sanctuary} @ {ev.StartsAtUtc:u}");
+        return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    public async Task SetMessageAsync(SanctuaryEvent ev, ulong messageId)
+    {
+        ev.MessageId = messageId;
+        await db.SaveChangesAsync();
+    }
+
+    /// <summary>Sets the user's response. status = null withdraws (back to "no response").</summary>
+    public async Task<Result<SanctuaryEvent>> RespondAsync(int eventId, ulong userId, SignupStatus? status)
+    {
+        var ev = await GetAsync(eventId);
+        if (ev is null) return Result<SanctuaryEvent>.Fail("That event doesn't exist anymore.");
+        if (ev.Status != EventStatus.Open) return Result<SanctuaryEvent>.Fail("Sign ups for this event are closed.");
+
+        var member = await db.Members.FirstOrDefaultAsync(m => m.DiscordUserId == userId);
+        if (member is not { IsRegistered: true })
+            return Result<SanctuaryEvent>.Fail("You need to `/register` before signing up.");
+
+        var signup = ev.Signups.FirstOrDefault(s => s.MemberId == member.Id);
+        if (status is null)
+        {
+            if (signup is null) return Result<SanctuaryEvent>.Fail("You haven't responded to this event.");
+            ev.Signups.Remove(signup);
+            db.Signups.Remove(signup);
+        }
+        else if (signup is null)
+        {
+            ev.Signups.Add(new Signup { Member = member, Status = status.Value, SignedAtUtc = clock.GetUtcNow().UtcDateTime });
+        }
+        else
+        {
+            if (signup.Status == status) return Result<SanctuaryEvent>.Fail($"You're already marked as {Label(status.Value)}.");
+            signup.Status = status.Value;
+            signup.SignedAtUtc = clock.GetUtcNow().UtcDateTime;
+            if (status != SignupStatus.SignedUp) { signup.PartyIndex = null; signup.SlotIndex = null; }
+        }
+        await db.SaveChangesAsync();
+
+        await audit.BasicAsync(userId, status is null ? "withdraw" : $"signup-{status.Value.ToString().ToLowerInvariant()}", eventId: ev.Id);
+        return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    public Task<Result<SanctuaryEvent>> CloseAsync(int eventId, ulong leadId) => SetStatusAsync(eventId, leadId, EventStatus.Closed);
+    public Task<Result<SanctuaryEvent>> CancelAsync(int eventId, ulong leadId) => SetStatusAsync(eventId, leadId, EventStatus.Cancelled);
+    public Task<Result<SanctuaryEvent>> ReopenAsync(int eventId, ulong leadId) => SetStatusAsync(eventId, leadId, EventStatus.Open);
+
+    private async Task<Result<SanctuaryEvent>> SetStatusAsync(int eventId, ulong leadId, EventStatus status)
+    {
+        var ev = await GetAsync(eventId);
+        if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
+        if (ev.Status == status) return Result<SanctuaryEvent>.Fail($"Event is already {status.ToString().ToLowerInvariant()}.");
+
+        ev.Status = status;
+        await db.SaveChangesAsync();
+        await audit.BasicAsync(leadId, $"event-{status.ToString().ToLowerInvariant()}", eventId: ev.Id);
+        return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    /// <summary>Parses a time typed in the configured zone/format into UTC.</summary>
+    public Result<DateTime> ParseLocalTime(string input)
+    {
+        TimeZoneInfo zone;
+        try { zone = TimeZoneInfo.FindSystemTimeZoneById(Opt.TimeZone); }
+        catch (TimeZoneNotFoundException) { return Result<DateTime>.Fail($"Configured time zone `{Opt.TimeZone}` is unknown. Fix Events:TimeZone."); }
+
+        if (!DateTime.TryParseExact(input.Trim(), Opt.DateTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+            return Result<DateTime>.Fail($"Use the format `{Opt.DateTimeFormat}` ({Opt.TimeZone}), e.g. `{clock.GetUtcNow().AddDays(1).ToString(Opt.DateTimeFormat, CultureInfo.InvariantCulture)}`.");
+
+        if (zone.IsInvalidTime(local))
+            return Result<DateTime>.Fail("That time doesn't exist in this time zone (clock change).");
+
+        return Result<DateTime>.Success(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), zone));
+    }
+
+    public static string Label(SignupStatus s) => s switch
+    {
+        SignupStatus.SignedUp => "signed up",
+        SignupStatus.Tentative => "tentative",
+        SignupStatus.Declined => "declined",
+        _ => s.ToString()
+    };
+}

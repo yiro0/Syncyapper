@@ -14,6 +14,23 @@ public sealed class SanctuaryOptions
     public List<PartyTemplate> Parties { get; set; } = [];
 }
 
+public sealed class EventOptions
+{
+    /// <summary>IANA or Windows time zone id that Leads type event times in, e.g. "Europe/Warsaw".</summary>
+    public string TimeZone { get; set; } = "UTC";
+
+    /// <summary>Format Leads type event times in.</summary>
+    public string DateTimeFormat { get; set; } = "yyyy-MM-dd HH:mm";
+
+    /// <summary>Known sanctuary names for autocomplete. Empty = any name allowed.</summary>
+    public List<string> Sanctuaries { get; set; } = [];
+
+    /// <summary>If true, only names from Sanctuaries are accepted.</summary>
+    public bool RestrictToKnownSanctuaries { get; set; }
+
+    public int NoteMaxLength { get; set; } = 500;
+}
+
 public sealed class ProfileOptions
 {
     public int CharacterNameMaxLength { get; set; } = 32;

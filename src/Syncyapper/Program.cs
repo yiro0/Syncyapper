@@ -26,8 +26,12 @@ builder.Services.Configure<SanctuaryOptions>(builder.Configuration.GetSection("S
 builder.Services.Configure<AuditLogOptions>(builder.Configuration.GetSection("AuditLog"));
 builder.Services.Configure<ProfileOptions>(builder.Configuration.GetSection("Profile"));
 
+builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AuditLog>();
 builder.Services.AddScoped<MemberService>();
+builder.Services.Configure<EventOptions>(builder.Configuration.GetSection("Events"));
+builder.Services.AddScoped<EventService>();
+builder.Services.AddScoped<EventBoard>();
 
 builder.Services.AddDbContext<BotDbContext>(o =>
     o.UseSqlite(builder.Configuration.GetConnectionString("Default")));
