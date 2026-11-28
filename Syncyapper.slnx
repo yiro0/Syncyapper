@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Syncyapper/Syncyapper.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Syncyapper.Tests/Syncyapper.Tests.csproj" />
+  </Folder>
 </Solution>

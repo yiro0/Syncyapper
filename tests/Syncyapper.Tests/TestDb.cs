@@ -1,0 +1,44 @@
+using Discord.WebSocket;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Syncyapper.Data;
+using Syncyapper.Services;
+
+namespace Syncyapper.Tests;
+
+/// <summary>In-memory SQLite + services wired like the bot, without Discord.</summary>
+public sealed class TestDb : IDisposable
+{
+    private readonly SqliteConnection _conn = new("Data Source=:memory:");
+    public BotDbContext Db { get; }
+    public SanctuaryOptions Sanctuary { get; } = new() { Classes = ["Gladiator", "Cleric", "Chanter"] };
+    public ProfileOptions Profile { get; } = new() { CharacterNameMaxLength = 10, CombatPowerMax = 5000, GearScoreMax = 900 };
+    public AuditLogOptions Audit { get; } = new() { Enabled = true, Verbose = true };
+
+    public TestDb()
+    {
+        _conn.Open();
+        Db = new BotDbContext(new DbContextOptionsBuilder<BotDbContext>().UseSqlite(_conn).Options);
+        Db.Database.Migrate();
+    }
+
+    public AuditLog AuditLog() => new(Db, new DiscordSocketClient(), Snap(Audit), NullLogger<AuditLog>.Instance);
+
+    public MemberService Members() => new(Db, AuditLog(), Snap(Sanctuary), Snap(Profile));
+
+    private static IOptionsSnapshot<T> Snap<T>(T value) where T : class => new StaticSnapshot<T>(value);
+
+    private sealed class StaticSnapshot<T>(T value) : IOptionsSnapshot<T> where T : class
+    {
+        public T Value => value;
+        public T Get(string? name) => value;
+    }
+
+    public void Dispose()
+    {
+        Db.Dispose();
+        _conn.Dispose();
+    }
+}
