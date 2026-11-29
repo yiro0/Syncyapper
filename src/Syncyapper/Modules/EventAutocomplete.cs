@@ -16,9 +16,10 @@ public sealed class OpenEventAutocomplete : AutocompleteHandler
         IInteractionContext ctx, IAutocompleteInteraction interaction, IParameterInfo parameter, IServiceProvider services)
     {
         var typed = interaction.Data.Current.Value?.ToString() ?? "";
-        var opt = services.GetRequiredService<IOptionsSnapshot<EventOptions>>().Value;
+        await using var scope = services.CreateAsyncScope();
+        var opt = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<EventOptions>>().Value;
         var zone = TryZone(opt.TimeZone);
-        var events = await services.GetRequiredService<EventService>().ListOpenAsync();
+        var events = await scope.ServiceProvider.GetRequiredService<EventService>().ListOpenAsync(interaction.GuildId ?? 0);
 
         var choices = events
             .Select(e => (e.Id, Name: $"#{e.Id} {e.Sanctuary} – {TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(e.StartsAtUtc, DateTimeKind.Utc), zone).ToString(opt.DateTimeFormat, CultureInfo.InvariantCulture)}"))
@@ -45,7 +46,7 @@ public sealed class SanctuaryAutocomplete : AutocompleteHandler
         IInteractionContext ctx, IAutocompleteInteraction interaction, IParameterInfo parameter, IServiceProvider services)
     {
         var typed = interaction.Data.Current.Value?.ToString() ?? "";
-        var names = services.GetRequiredService<IOptionsSnapshot<EventOptions>>().Value.Sanctuaries;
+        var names = services.GetRequiredService<IOptionsMonitor<EventOptions>>().CurrentValue.Sanctuaries;
         var choices = names
             .Where(n => n.Contains(typed, StringComparison.OrdinalIgnoreCase))
             .Take(DiscordMaxChoices)

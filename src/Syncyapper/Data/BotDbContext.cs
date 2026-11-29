@@ -7,20 +7,21 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
     public DbSet<Member> Members => Set<Member>();
     public DbSet<SanctuaryEvent> Events => Set<SanctuaryEvent>();
     public DbSet<Signup> Signups => Set<Signup>();
+    public DbSet<GuildSettings> GuildSettings => Set<GuildSettings>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<Member>(e =>
         {
-            e.HasIndex(m => m.DiscordUserId).IsUnique();
+            e.HasIndex(m => new { m.GuildId, m.DiscordUserId }).IsUnique();
         });
 
         b.Entity<SanctuaryEvent>(e =>
         {
             e.ToTable("Events");
             e.Property(x => x.Status).HasConversion<string>();
-            e.HasIndex(x => x.StartsAtUtc);
+            e.HasIndex(x => new { x.GuildId, x.StartsAtUtc });
         });
 
         b.Entity<Signup>(e =>
@@ -31,9 +32,24 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
             e.HasOne(s => s.Member).WithMany(m => m.Signups).HasForeignKey(s => s.MemberId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        b.Entity<GuildSettings>(e =>
+        {
+            e.HasKey(g => g.GuildId);
+            e.Property(g => g.GuildId).ValueGeneratedNever();
+            e.Property(g => g.Logging).HasConversion<string>();
+            e.HasMany(g => g.Roles).WithOne().HasForeignKey(r => r.GuildId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<GuildRole>(e =>
+        {
+            e.ToTable("GuildRoles");
+            e.HasKey(r => new { r.GuildId, r.RoleId, r.Kind });
+            e.Property(r => r.Kind).HasConversion<string>();
+        });
+
         b.Entity<AuditEntry>(e =>
         {
-            e.HasIndex(a => a.AtUtc);
+            e.HasIndex(a => new { a.GuildId, a.AtUtc });
         });
     }
 }

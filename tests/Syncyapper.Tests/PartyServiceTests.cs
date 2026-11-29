@@ -11,17 +11,17 @@ public sealed class PartyServiceTests : IDisposable
 
     private async Task Setup(params (ulong user, SignupStatus status)[] people)
     {
-        var ev = await _t.EventsSvc().CreateAsync(Lead, "A", "<t:1795871220>", null, 9);
+        var ev = await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "A", "<t:1795871220>", null, 9);
         _eventId = ev.Value!.Id;
         foreach (var (user, status) in people)
         {
-            await _t.Members().RegisterAsync(user, new ProfileInput($"U{user}", "Cleric", 1, 1));
-            await _t.EventsSvc().RespondAsync(_eventId, user, status);
+            await _t.Members().RegisterAsync(TestDb.Guild, user, new ProfileInput($"U{user}", "Cleric", 1, 1));
+            await _t.EventsSvc().RespondAsync(TestDb.Guild, _eventId, user, status);
         }
     }
 
     private async Task<Signup> SignupOf(ulong user) =>
-        (await _t.Parties().GetEventAsync(_eventId))!.Signups.Single(s => s.Member.DiscordUserId == user);
+        (await _t.Parties().GetEventAsync(TestDb.Guild, _eventId))!.Signups.Single(s => s.Member.DiscordUserId == user);
 
     [Fact]
     public async Task Assign_places_signed_up_and_tentative_but_not_declined()
@@ -29,9 +29,9 @@ public sealed class PartyServiceTests : IDisposable
         await Setup((Alice, SignupStatus.SignedUp), (Bob, SignupStatus.Tentative), (Carl, SignupStatus.Declined));
         var p = _t.Parties();
 
-        Assert.True((await p.AssignAsync(_eventId, Lead, Alice, 0, 0)).Ok);
-        Assert.True((await p.AssignAsync(_eventId, Lead, Bob, 1, 4)).Ok);
-        Assert.False((await p.AssignAsync(_eventId, Lead, Carl, 0, 1)).Ok);
+        Assert.True((await p.AssignAsync(TestDb.Guild, _eventId, Lead, Alice, 0, 0)).Ok);
+        Assert.True((await p.AssignAsync(TestDb.Guild, _eventId, Lead, Bob, 1, 4)).Ok);
+        Assert.False((await p.AssignAsync(TestDb.Guild, _eventId, Lead, Carl, 0, 1)).Ok);
         Assert.Equal((0, 0), ((await SignupOf(Alice)).PartyIndex, (await SignupOf(Alice)).SlotIndex));
         Assert.Equal("P2 Cleric (#5)", p.SlotName(1, 4));
     }
@@ -43,7 +43,7 @@ public sealed class PartyServiceTests : IDisposable
     public async Task Assign_rejects_positions_outside_layout(int party, int slot)
     {
         await Setup((Alice, SignupStatus.SignedUp));
-        Assert.False((await _t.Parties().AssignAsync(_eventId, Lead, Alice, party, slot)).Ok);
+        Assert.False((await _t.Parties().AssignAsync(TestDb.Guild, _eventId, Lead, Alice, party, slot)).Ok);
     }
 
     [Fact]
@@ -51,10 +51,10 @@ public sealed class PartyServiceTests : IDisposable
     {
         await Setup((Alice, SignupStatus.SignedUp), (Bob, SignupStatus.SignedUp));
         var p = _t.Parties();
-        await p.AssignAsync(_eventId, Lead, Alice, 0, 0);
-        await p.AssignAsync(_eventId, Lead, Bob, 0, 1);
+        await p.AssignAsync(TestDb.Guild, _eventId, Lead, Alice, 0, 0);
+        await p.AssignAsync(TestDb.Guild, _eventId, Lead, Bob, 0, 1);
 
-        var r = await p.AssignAsync(_eventId, Lead, Bob, 0, 0);
+        var r = await p.AssignAsync(TestDb.Guild, _eventId, Lead, Bob, 0, 0);
 
         Assert.True(r.Ok, r.Error);
         Assert.Equal(Alice, r.Value!.Displaced!.DiscordUserId);
@@ -67,9 +67,9 @@ public sealed class PartyServiceTests : IDisposable
     {
         await Setup((Alice, SignupStatus.SignedUp), (Bob, SignupStatus.SignedUp));
         var p = _t.Parties();
-        await p.AssignAsync(_eventId, Lead, Alice, 0, 0);
+        await p.AssignAsync(TestDb.Guild, _eventId, Lead, Alice, 0, 0);
 
-        await p.AssignAsync(_eventId, Lead, Bob, 0, 0);
+        await p.AssignAsync(TestDb.Guild, _eventId, Lead, Bob, 0, 0);
 
         Assert.Null((await SignupOf(Alice)).PartyIndex);
     }
@@ -78,12 +78,12 @@ public sealed class PartyServiceTests : IDisposable
     public async Task Declining_removes_party_slot_tentative_keeps_it()
     {
         await Setup((Alice, SignupStatus.SignedUp));
-        await _t.Parties().AssignAsync(_eventId, Lead, Alice, 0, 2);
+        await _t.Parties().AssignAsync(TestDb.Guild, _eventId, Lead, Alice, 0, 2);
 
-        await _t.EventsSvc().RespondAsync(_eventId, Alice, SignupStatus.Tentative);
+        await _t.EventsSvc().RespondAsync(TestDb.Guild, _eventId, Alice, SignupStatus.Tentative);
         Assert.Equal(2, (await SignupOf(Alice)).SlotIndex);
 
-        await _t.EventsSvc().RespondAsync(_eventId, Alice, SignupStatus.Declined);
+        await _t.EventsSvc().RespondAsync(TestDb.Guild, _eventId, Alice, SignupStatus.Declined);
         Assert.Null((await SignupOf(Alice)).SlotIndex);
     }
 
@@ -92,12 +92,12 @@ public sealed class PartyServiceTests : IDisposable
     {
         await Setup((Alice, SignupStatus.SignedUp), (Bob, SignupStatus.SignedUp));
         var p = _t.Parties();
-        await p.AssignAsync(_eventId, Lead, Alice, 0, 0);
-        await p.AssignAsync(_eventId, Lead, Bob, 0, 1);
+        await p.AssignAsync(TestDb.Guild, _eventId, Lead, Alice, 0, 0);
+        await p.AssignAsync(TestDb.Guild, _eventId, Lead, Bob, 0, 1);
 
-        Assert.True((await p.UnassignAsync(_eventId, Lead, Alice)).Ok);
-        Assert.False((await p.UnassignAsync(_eventId, Lead, Alice)).Ok);
-        Assert.True((await p.ClearAsync(_eventId, Lead)).Ok);
+        Assert.True((await p.UnassignAsync(TestDb.Guild, _eventId, Lead, Alice)).Ok);
+        Assert.False((await p.UnassignAsync(TestDb.Guild, _eventId, Lead, Alice)).Ok);
+        Assert.True((await p.ClearAsync(TestDb.Guild, _eventId, Lead)).Ok);
         Assert.Null((await SignupOf(Bob)).PartyIndex);
     }
 
@@ -105,7 +105,7 @@ public sealed class PartyServiceTests : IDisposable
     public async Task Positions_removed_from_config_count_as_unassigned()
     {
         await Setup((Alice, SignupStatus.SignedUp));
-        await _t.Parties().AssignAsync(_eventId, Lead, Alice, 1, 0);
+        await _t.Parties().AssignAsync(TestDb.Guild, _eventId, Lead, Alice, 1, 0);
 
         _t.Sanctuary.Parties.RemoveAt(1);
 

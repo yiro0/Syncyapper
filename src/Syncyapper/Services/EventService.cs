@@ -14,19 +14,19 @@ public sealed class EventService(
 {
     private EventOptions Opt => options.Value;
 
-    public Task<SanctuaryEvent?> GetAsync(int eventId) =>
+    public Task<SanctuaryEvent?> GetAsync(ulong guildId, int eventId) =>
         db.Events
             .Include(e => e.Signups).ThenInclude(s => s.Member)
-            .FirstOrDefaultAsync(e => e.Id == eventId);
+            .FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
 
-    public Task<List<SanctuaryEvent>> ListOpenAsync() =>
+    public Task<List<SanctuaryEvent>> ListOpenAsync(ulong guildId) =>
         db.Events
             .Include(e => e.Signups)
-            .Where(e => e.Status == EventStatus.Open)
+            .Where(e => e.GuildId == guildId && e.Status == EventStatus.Open)
             .OrderBy(e => e.StartsAtUtc)
             .ToListAsync();
 
-    public async Task<Result<SanctuaryEvent>> CreateAsync(ulong leadId, string sanctuary, string startsAt, string? note, ulong channelId)
+    public async Task<Result<SanctuaryEvent>> CreateAsync(ulong guildId, ulong leadId, string sanctuary, string startsAt, string? note, ulong channelId)
     {
         sanctuary = sanctuary.Trim();
         if (sanctuary.Length == 0)
@@ -47,6 +47,7 @@ public sealed class EventService(
 
         var ev = new SanctuaryEvent
         {
+            GuildId = guildId,
             Sanctuary = sanctuary,
             StartsAtUtc = parsed.Value,
             Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
@@ -57,7 +58,7 @@ public sealed class EventService(
         db.Events.Add(ev);
         await db.SaveChangesAsync();
 
-        await audit.BasicAsync(leadId, "event-create", eventId: ev.Id, details: $"{ev.Sanctuary} @ {ev.StartsAtUtc:u}");
+        await audit.BasicAsync(guildId, leadId, "event-create", eventId: ev.Id, details: $"{ev.Sanctuary} @ {ev.StartsAtUtc:u}");
         return Result<SanctuaryEvent>.Success(ev);
     }
 
@@ -68,13 +69,13 @@ public sealed class EventService(
     }
 
     /// <summary>Sets the user's response. status = null withdraws (back to "no response").</summary>
-    public async Task<Result<SanctuaryEvent>> RespondAsync(int eventId, ulong userId, SignupStatus? status)
+    public async Task<Result<SanctuaryEvent>> RespondAsync(ulong guildId, int eventId, ulong userId, SignupStatus? status)
     {
-        var ev = await GetAsync(eventId);
+        var ev = await GetAsync(guildId, eventId);
         if (ev is null) return Result<SanctuaryEvent>.Fail("That event doesn't exist anymore.");
         if (ev.Status != EventStatus.Open) return Result<SanctuaryEvent>.Fail("Sign ups for this event are closed.");
 
-        var member = await db.Members.FirstOrDefaultAsync(m => m.DiscordUserId == userId);
+        var member = await db.Members.FirstOrDefaultAsync(m => m.GuildId == guildId && m.DiscordUserId == userId);
         if (member is not { IsRegistered: true })
             return Result<SanctuaryEvent>.Fail("You need to `/register` before signing up.");
 
@@ -98,23 +99,23 @@ public sealed class EventService(
         }
         await db.SaveChangesAsync();
 
-        await audit.BasicAsync(userId, status is null ? "withdraw" : $"signup-{status.Value.ToString().ToLowerInvariant()}", eventId: ev.Id);
+        await audit.BasicAsync(guildId, userId, status is null ? "withdraw" : $"signup-{status.Value.ToString().ToLowerInvariant()}", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);
     }
 
-    public Task<Result<SanctuaryEvent>> CloseAsync(int eventId, ulong leadId) => SetStatusAsync(eventId, leadId, EventStatus.Closed);
-    public Task<Result<SanctuaryEvent>> CancelAsync(int eventId, ulong leadId) => SetStatusAsync(eventId, leadId, EventStatus.Cancelled);
-    public Task<Result<SanctuaryEvent>> ReopenAsync(int eventId, ulong leadId) => SetStatusAsync(eventId, leadId, EventStatus.Open);
+    public Task<Result<SanctuaryEvent>> CloseAsync(ulong guildId, int eventId, ulong leadId) => SetStatusAsync(guildId, eventId, leadId, EventStatus.Closed);
+    public Task<Result<SanctuaryEvent>> CancelAsync(ulong guildId, int eventId, ulong leadId) => SetStatusAsync(guildId, eventId, leadId, EventStatus.Cancelled);
+    public Task<Result<SanctuaryEvent>> ReopenAsync(ulong guildId, int eventId, ulong leadId) => SetStatusAsync(guildId, eventId, leadId, EventStatus.Open);
 
-    private async Task<Result<SanctuaryEvent>> SetStatusAsync(int eventId, ulong leadId, EventStatus status)
+    private async Task<Result<SanctuaryEvent>> SetStatusAsync(ulong guildId, int eventId, ulong leadId, EventStatus status)
     {
-        var ev = await GetAsync(eventId);
+        var ev = await GetAsync(guildId, eventId);
         if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
         if (ev.Status == status) return Result<SanctuaryEvent>.Fail($"Event is already {status.ToString().ToLowerInvariant()}.");
 
         ev.Status = status;
         await db.SaveChangesAsync();
-        await audit.BasicAsync(leadId, $"event-{status.ToString().ToLowerInvariant()}", eventId: ev.Id);
+        await audit.BasicAsync(guildId, leadId, $"event-{status.ToString().ToLowerInvariant()}", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);
     }
 

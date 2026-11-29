@@ -1,0 +1,59 @@
+using Discord;
+using Discord.Interactions;
+using Syncyapper.Data;
+using Syncyapper.Preconditions;
+using Syncyapper.Services;
+
+namespace Syncyapper.Modules;
+
+[RequireContext(ContextType.Guild)]
+[RequireOwnerOrLead]
+public sealed class SetupModule(GuildSettingsService settings) : InteractionModuleBase<SocketInteractionContext>
+{
+    [SlashCommand("setup", "Set up the bot for this server (no options = show current settings)")]
+    public async Task Setup(
+        [Summary("lead_role", "Add a role that manages events")] IRole? leadRole = null,
+        [Summary("member_role", "Add a role that can sign up")] IRole? memberRole = null,
+        [Summary("remove_role", "Take bot access away from a role")] IRole? removeRole = null,
+        [Summary("signup_channel", "Default channel for event posts")] ITextChannel? signupChannel = null,
+        [Summary("log_channel", "Channel for bot logs")] ITextChannel? logChannel = null,
+        [Summary("logging", "How much to log")] LogLevelSetting? logging = null)
+    {
+        var guildId = Context.Interaction.GuildId!.Value;
+        var input = new SetupInput(leadRole?.Id, memberRole?.Id, removeRole?.Id, signupChannel?.Id, logChannel?.Id, logging);
+
+        GuildSettings? current;
+        if (input == new SetupInput())
+        {
+            current = await settings.GetAsync(guildId);
+        }
+        else
+        {
+            var result = await settings.UpdateAsync(guildId, Context.User.Id, input);
+            if (!result.Ok)
+            {
+                await RespondAsync(result.Error, ephemeral: true, allowedMentions: AllowedMentions.None);
+                return;
+            }
+            current = result.Value;
+        }
+        await RespondAsync(embed: Render(current ?? new GuildSettings()), ephemeral: true, allowedMentions: AllowedMentions.None);
+    }
+
+    private static Embed Render(GuildSettings s) => new EmbedBuilder()
+        .WithTitle("Server setup")
+        .AddField("Lead roles", Roles(s, RoleKind.Lead))
+        .AddField("Member roles", Roles(s, RoleKind.Member))
+        .AddField("Sign-up channel", Channel(s.SignupChannelId, "where the command is used"), inline: true)
+        .AddField("Log channel", Channel(s.LogChannelId, "none"), inline: true)
+        .AddField("Logging", s.Logging.ToString(), inline: true)
+        .Build();
+
+    private static string Roles(GuildSettings s, RoleKind kind)
+    {
+        var mentions = s.Roles.Where(r => r.Kind == kind).Select(r => r.RoleId == s.GuildId ? "@everyone" : $"<@&{r.RoleId}>").ToList();
+        return mentions.Count == 0 ? "not set" : string.Join(" ", mentions);
+    }
+
+    private static string Channel(ulong? id, string fallback) => id is { } c ? $"<#{c}>" : fallback;
+}

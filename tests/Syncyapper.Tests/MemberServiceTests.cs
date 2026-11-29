@@ -12,7 +12,7 @@ public sealed class MemberServiceTests : IDisposable
     [Fact]
     public async Task Register_stores_profile_with_canonical_class_and_audits()
     {
-        var r = await _t.Members().RegisterAsync(User, new ProfileInput("  Yiro ", "cleric", 1200, 500));
+        var r = await _t.Members().RegisterAsync(TestDb.Guild, User, new ProfileInput("  Yiro ", "cleric", 1200, 500));
 
         Assert.True(r.Ok, r.Error);
         var m = await _t.Db.Members.SingleAsync();
@@ -27,7 +27,7 @@ public sealed class MemberServiceTests : IDisposable
     [InlineData("Yiro", "Cleric", 100, 99999, "Gear score")]
     public async Task Register_rejects_values_outside_config(string name, string cls, int cp, int gs, string expected)
     {
-        var r = await _t.Members().RegisterAsync(User, new ProfileInput(name, cls, cp, gs));
+        var r = await _t.Members().RegisterAsync(TestDb.Guild, User, new ProfileInput(name, cls, cp, gs));
 
         Assert.False(r.Ok);
         Assert.Contains(expected, r.Error);
@@ -38,8 +38,8 @@ public sealed class MemberServiceTests : IDisposable
     public async Task Register_twice_fails()
     {
         var svc = _t.Members();
-        await svc.RegisterAsync(User, new ProfileInput("Yiro", "Cleric", 1, 1));
-        var r = await svc.RegisterAsync(User, new ProfileInput("Yiro", "Cleric", 1, 1));
+        await svc.RegisterAsync(TestDb.Guild, User, new ProfileInput("Yiro", "Cleric", 1, 1));
+        var r = await svc.RegisterAsync(TestDb.Guild, User, new ProfileInput("Yiro", "Cleric", 1, 1));
         Assert.False(r.Ok);
     }
 
@@ -47,9 +47,9 @@ public sealed class MemberServiceTests : IDisposable
     public async Task Update_changes_only_given_fields()
     {
         var svc = _t.Members();
-        await svc.RegisterAsync(User, new ProfileInput("Yiro", "Cleric", 1000, 400));
+        await svc.RegisterAsync(TestDb.Guild, User, new ProfileInput("Yiro", "Cleric", 1000, 400));
 
-        var r = await svc.UpdateAsync(User, new ProfileInput(null, null, 1500, null));
+        var r = await svc.UpdateAsync(TestDb.Guild, User, new ProfileInput(null, null, 1500, null));
 
         Assert.True(r.Ok, r.Error);
         Assert.Equal(("Yiro", "Cleric", 1500, 400), (r.Value!.CharacterName, r.Value.Class, r.Value.CombatPower, r.Value.GearScore));
@@ -58,7 +58,7 @@ public sealed class MemberServiceTests : IDisposable
     [Fact]
     public async Task Update_requires_registration()
     {
-        var r = await _t.Members().UpdateAsync(User, new ProfileInput("X", null, null, null));
+        var r = await _t.Members().UpdateAsync(TestDb.Guild, User, new ProfileInput("X", null, null, null));
         Assert.False(r.Ok);
     }
 
@@ -66,7 +66,7 @@ public sealed class MemberServiceTests : IDisposable
     public async Task Unregister_leaves_open_events_only_and_blocks_update_until_reregister()
     {
         var svc = _t.Members();
-        await svc.RegisterAsync(User, new ProfileInput("Yiro", "Cleric", 1, 1));
+        await svc.RegisterAsync(TestDb.Guild, User, new ProfileInput("Yiro", "Cleric", 1, 1));
         var member = await _t.Db.Members.SingleAsync();
         var open = new SanctuaryEvent { Sanctuary = "A", Status = EventStatus.Open };
         var closed = new SanctuaryEvent { Sanctuary = "B", Status = EventStatus.Closed };
@@ -76,14 +76,14 @@ public sealed class MemberServiceTests : IDisposable
             new Signup { Event = closed, Member = member, Status = SignupStatus.SignedUp });
         await _t.Db.SaveChangesAsync();
 
-        var r = await svc.UnregisterAsync(User);
+        var r = await svc.UnregisterAsync(TestDb.Guild, User);
 
         Assert.True(r.Ok, r.Error);
         Assert.Equal(1, r.Value);
         Assert.Single(_t.Db.Signups, s => s.EventId == closed.Id);
-        Assert.False((await svc.UpdateAsync(User, new ProfileInput("Z", null, null, null))).Ok);
+        Assert.False((await svc.UpdateAsync(TestDb.Guild, User, new ProfileInput("Z", null, null, null))).Ok);
 
-        var again = await svc.RegisterAsync(User, new ProfileInput("Yiro", "Chanter", 2, 2));
+        var again = await svc.RegisterAsync(TestDb.Guild, User, new ProfileInput("Yiro", "Chanter", 2, 2));
         Assert.True(again.Ok, again.Error);
         Assert.Single(_t.Db.Members);
         Assert.Contains(_t.Db.AuditEntries, a => a.Action == "re-register");
@@ -94,8 +94,8 @@ public sealed class MemberServiceTests : IDisposable
     {
         _t.Audit.Verbose = false;
         var svc = _t.Members();
-        await svc.RegisterAsync(User, new ProfileInput("Yiro", "Cleric", 1, 1));
-        await svc.UpdateAsync(User, new ProfileInput(null, null, 2, null));
+        await svc.RegisterAsync(TestDb.Guild, User, new ProfileInput("Yiro", "Cleric", 1, 1));
+        await svc.UpdateAsync(TestDb.Guild, User, new ProfileInput(null, null, 2, null));
 
         Assert.DoesNotContain(_t.Db.AuditEntries, a => a.Action == "profile-update");
         Assert.Contains(_t.Db.AuditEntries, a => a.Action == "register");

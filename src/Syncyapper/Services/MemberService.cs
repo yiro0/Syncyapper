@@ -12,12 +12,12 @@ public sealed class MemberService(
     IOptionsSnapshot<SanctuaryOptions> sanctuary,
     IOptionsSnapshot<ProfileOptions> profile)
 {
-    public Task<Member?> FindAsync(ulong userId) =>
-        db.Members.FirstOrDefaultAsync(m => m.DiscordUserId == userId);
+    public Task<Member?> FindAsync(ulong guildId, ulong userId) =>
+        db.Members.FirstOrDefaultAsync(m => m.GuildId == guildId && m.DiscordUserId == userId);
 
-    public async Task<Result<Member>> RegisterAsync(ulong userId, ProfileInput input)
+    public async Task<Result<Member>> RegisterAsync(ulong guildId, ulong userId, ProfileInput input)
     {
-        var existing = await FindAsync(userId);
+        var existing = await FindAsync(guildId, userId);
         if (existing is { IsRegistered: true })
             return Result<Member>.Fail("You're already registered. Use `/member update` to change your details.");
 
@@ -25,7 +25,7 @@ public sealed class MemberService(
         if (error is not null) return Result<Member>.Fail(error);
 
         var now = DateTime.UtcNow;
-        var member = existing ?? new Member { DiscordUserId = userId };
+        var member = existing ?? new Member { GuildId = guildId, DiscordUserId = userId };
         Apply(member, input);
         member.IsRegistered = true;
         member.RegisteredAtUtc = now;
@@ -33,13 +33,13 @@ public sealed class MemberService(
         if (existing is null) db.Members.Add(member);
         await db.SaveChangesAsync();
 
-        await audit.BasicAsync(userId, existing is null ? "register" : "re-register", details: Describe(member));
+        await audit.BasicAsync(guildId, userId, existing is null ? "register" : "re-register", details: Describe(member));
         return Result<Member>.Success(member);
     }
 
-    public async Task<Result<Member>> UpdateAsync(ulong userId, ProfileInput input)
+    public async Task<Result<Member>> UpdateAsync(ulong guildId, ulong userId, ProfileInput input)
     {
-        var member = await FindAsync(userId);
+        var member = await FindAsync(guildId, userId);
         if (member is not { IsRegistered: true })
             return Result<Member>.Fail("You're not registered yet. Use `/register` first.");
 
@@ -54,14 +54,14 @@ public sealed class MemberService(
         member.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
 
-        await audit.VerboseAsync(userId, "profile-update", details: $"{before} → {Describe(member)}");
+        await audit.VerboseAsync(guildId, userId, "profile-update", details: $"{before} → {Describe(member)}");
         return Result<Member>.Success(member);
     }
 
     /// <summary>Opt out: withdraws from all open events, no sign ups or pings until /register again.</summary>
-    public async Task<Result<int>> UnregisterAsync(ulong userId)
+    public async Task<Result<int>> UnregisterAsync(ulong guildId, ulong userId)
     {
-        var member = await FindAsync(userId);
+        var member = await FindAsync(guildId, userId);
         if (member is not { IsRegistered: true })
             return Result<int>.Fail("You're not registered.");
 
@@ -74,7 +74,7 @@ public sealed class MemberService(
         member.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
 
-        await audit.BasicAsync(userId, "unregister", details: $"left {openSignups.Count} open event(s)");
+        await audit.BasicAsync(guildId, userId, "unregister", details: $"left {openSignups.Count} open event(s)");
         return Result<int>.Success(openSignups.Count);
     }
 

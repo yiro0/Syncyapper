@@ -39,14 +39,53 @@ namespace Syncyapper.Data.Migrations
                     b.Property<int?>("EventId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<ulong?>("TargetUserId")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AtUtc");
+                    b.HasIndex("GuildId", "AtUtc");
 
                     b.ToTable("AuditEntries");
+                });
+
+            modelBuilder.Entity("Syncyapper.Data.GuildRole", b =>
+                {
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("RoleId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("GuildId", "RoleId", "Kind");
+
+                    b.ToTable("GuildRoles", (string)null);
+                });
+
+            modelBuilder.Entity("Syncyapper.Data.GuildSettings", b =>
+                {
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong?>("LogChannelId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Logging")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<ulong?>("SignupChannelId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("GuildId");
+
+                    b.ToTable("GuildSettings");
                 });
 
             modelBuilder.Entity("Syncyapper.Data.Member", b =>
@@ -72,6 +111,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<int>("GearScore")
                         .HasColumnType("INTEGER");
 
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsRegistered")
                         .HasColumnType("INTEGER");
 
@@ -83,7 +125,7 @@ namespace Syncyapper.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DiscordUserId")
+                    b.HasIndex("GuildId", "DiscordUserId")
                         .IsUnique();
 
                     b.ToTable("Members");
@@ -102,6 +144,9 @@ namespace Syncyapper.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<ulong>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("GuildId")
                         .HasColumnType("INTEGER");
 
                     b.Property<ulong>("MessageId")
@@ -123,7 +168,7 @@ namespace Syncyapper.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StartsAtUtc");
+                    b.HasIndex("GuildId", "StartsAtUtc");
 
                     b.ToTable("Events", (string)null);
                 });
@@ -163,6 +208,15 @@ namespace Syncyapper.Data.Migrations
                     b.ToTable("Signups");
                 });
 
+            modelBuilder.Entity("Syncyapper.Data.GuildRole", b =>
+                {
+                    b.HasOne("Syncyapper.Data.GuildSettings", null)
+                        .WithMany("Roles")
+                        .HasForeignKey("GuildId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Syncyapper.Data.Signup", b =>
                 {
                     b.HasOne("Syncyapper.Data.SanctuaryEvent", "Event")
@@ -180,6 +234,11 @@ namespace Syncyapper.Data.Migrations
                     b.Navigation("Event");
 
                     b.Navigation("Member");
+                });
+
+            modelBuilder.Entity("Syncyapper.Data.GuildSettings", b =>
+                {
+                    b.Navigation("Roles");
                 });
 
             modelBuilder.Entity("Syncyapper.Data.Member", b =>

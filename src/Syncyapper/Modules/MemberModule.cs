@@ -1,6 +1,5 @@
 using Discord;
 using Discord.Interactions;
-using Microsoft.Extensions.Options;
 using Syncyapper.Data;
 using Syncyapper.Preconditions;
 using Syncyapper.Services;
@@ -11,6 +10,8 @@ namespace Syncyapper.Modules;
 [RequireMember]
 public sealed class RegistrationModule(MemberService members) : InteractionModuleBase<SocketInteractionContext>
 {
+    private ulong GuildId => Context.Interaction.GuildId!.Value;
+
     [SlashCommand("register", "Register your character with the bot")]
     public async Task Register(
         [Summary("character", "Character name")] string character,
@@ -24,7 +25,7 @@ public sealed class RegistrationModule(MemberService members) : InteractionModul
             await RespondAsync(cp.Error, ephemeral: true);
             return;
         }
-        var result = await members.RegisterAsync(Context.User.Id, new ProfileInput(character, @class.Name, cp.Value, gearScore));
+        var result = await members.RegisterAsync(GuildId, Context.User.Id, new ProfileInput(character, @class.Name, cp.Value, gearScore));
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -36,7 +37,7 @@ public sealed class RegistrationModule(MemberService members) : InteractionModul
     [SlashCommand("unregister", "Stop using the bot: leaves open events, no more sign ups or pings")]
     public async Task Unregister()
     {
-        var result = await members.UnregisterAsync(Context.User.Id);
+        var result = await members.UnregisterAsync(GuildId, Context.User.Id);
         await RespondAsync(result.Ok
                 ? $"You're unregistered and were removed from {result.Value} open event(s). Use `/register` to come back."
                 : result.Error,
@@ -47,8 +48,10 @@ public sealed class RegistrationModule(MemberService members) : InteractionModul
 [RequireContext(ContextType.Guild)]
 [RequireMember]
 [Group("member", "Your character profile")]
-public sealed class MemberModule(MemberService members, IOptions<BotOptions> bot) : InteractionModuleBase<SocketInteractionContext>
+public sealed class MemberModule(MemberService members, IServiceProvider services) : InteractionModuleBase<SocketInteractionContext>
 {
+    private ulong GuildId => Context.Interaction.GuildId!.Value;
+
     [SlashCommand("update", "Update your character details (only fill what changed)")]
     public async Task Update(
         [Summary("character", "Character name")] string? character = null,
@@ -67,7 +70,7 @@ public sealed class MemberModule(MemberService members, IOptions<BotOptions> bot
             }
             cpValue = cp.Value;
         }
-        var result = await members.UpdateAsync(Context.User.Id, new ProfileInput(character, @class?.Name, cpValue, gearScore));
+        var result = await members.UpdateAsync(GuildId, Context.User.Id, new ProfileInput(character, @class?.Name, cpValue, gearScore));
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -80,13 +83,13 @@ public sealed class MemberModule(MemberService members, IOptions<BotOptions> bot
     public async Task View([Summary("user", "Whose profile")] IUser? user = null)
     {
         user ??= Context.User;
-        if (user.Id != Context.User.Id && !RequireLeadAttribute.HasRole(Context, bot.Value.LeadRoleId))
+        if (user.Id != Context.User.Id && !await Access.HasAsync(Context, services, RoleKind.Lead))
         {
             await RespondAsync("Only Leads can view other members' profiles.", ephemeral: true);
             return;
         }
 
-        var member = await members.FindAsync(user.Id);
+        var member = await members.FindAsync(GuildId, user.Id);
         if (member is null)
         {
             await RespondAsync(user.Id == Context.User.Id ? "You're not registered yet. Use `/register`." : $"{user.Mention} isn't registered.",

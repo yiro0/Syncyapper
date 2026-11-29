@@ -1,6 +1,7 @@
 using Discord;
 using Discord.Interactions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Syncyapper.Services;
 
 namespace Syncyapper.Modules;
@@ -14,7 +15,7 @@ public sealed class PartyNameAutocomplete : AutocompleteHandler
         IInteractionContext ctx, IAutocompleteInteraction interaction, IParameterInfo parameter, IServiceProvider services)
     {
         var typed = interaction.Data.Current.Value?.ToString() ?? "";
-        var layout = services.GetRequiredService<PartyService>().Layout;
+        var layout = services.GetRequiredService<IOptionsMonitor<SanctuaryOptions>>().CurrentValue.Parties;
         var choices = layout
             .Select((p, i) => (p.Name, i))
             .Where(p => p.Name.Contains(typed, StringComparison.OrdinalIgnoreCase))
@@ -32,14 +33,15 @@ public sealed class PartySlotAutocomplete : AutocompleteHandler
     public override async Task<AutocompletionResult> GenerateSuggestionsAsync(
         IInteractionContext ctx, IAutocompleteInteraction interaction, IParameterInfo parameter, IServiceProvider services)
     {
-        var parties = services.GetRequiredService<PartyService>();
+        await using var scope = services.CreateAsyncScope();
+        var parties = scope.ServiceProvider.GetRequiredService<PartyService>();
         var options = interaction.Data.Options;
 
         if (!TryInt(options.FirstOrDefault(o => o.Name == "party")?.Value, out var partyIndex) || partyIndex < 0 || partyIndex >= parties.Layout.Count)
             return AutocompletionResult.FromSuccess([new AutocompleteResult("Pick a party first", -1)]);
 
         var ev = TryInt(options.FirstOrDefault(o => o.Name == "event")?.Value, out var eventId)
-            ? await parties.GetEventAsync(eventId)
+            ? await parties.GetEventAsync(interaction.GuildId ?? 0, eventId)
             : null;
 
         var typed = interaction.Data.Current.Value?.ToString() ?? "";

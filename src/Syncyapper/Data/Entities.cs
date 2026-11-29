@@ -3,6 +3,7 @@ namespace Syncyapper.Data;
 public sealed class Member
 {
     public int Id { get; set; }
+    public ulong GuildId { get; set; }
     public ulong DiscordUserId { get; set; }
     public string CharacterName { get; set; } = "";
     public string Class { get; set; } = "";
@@ -28,6 +29,7 @@ public enum EventStatus
 public sealed class SanctuaryEvent
 {
     public int Id { get; set; }
+    public ulong GuildId { get; set; }
     public string Sanctuary { get; set; } = "";
     public DateTime StartsAtUtc { get; set; }
     public string? Note { get; set; }
@@ -71,6 +73,7 @@ public sealed class Signup
 public sealed class AuditEntry
 {
     public int Id { get; set; }
+    public ulong GuildId { get; set; }
     public DateTime AtUtc { get; set; }
     public ulong ActorUserId { get; set; }
     public ulong? TargetUserId { get; set; }

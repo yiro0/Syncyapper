@@ -42,7 +42,7 @@ public sealed class SignupModule(EventService events, EventBoard board) : Intera
             _ => null
         };
 
-        var result = await events.RespondAsync(eventId, Context.User.Id, status);
+        var result = await events.RespondAsync(Context.Interaction.GuildId!.Value, eventId, Context.User.Id, status);
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);

@@ -44,12 +44,12 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
     }
 
     /// <summary>Lead view: every party with CP, plus everyone not placed.</summary>
-    public Embed BuildPartyView(SanctuaryEvent ev, ulong guildId)
+    public Embed BuildPartyView(SanctuaryEvent ev)
     {
         foreach (var detailed in new[] { true, false })
         {
             var eb = Header(ev, $"Parties — {ev.Sanctuary}")
-                .WithDescription($"Event {Jump(ev, guildId)} • <t:{Unix(ev.StartsAtUtc)}:F>");
+                .WithDescription($"Event {Jump(ev)} • <t:{Unix(ev.StartsAtUtc)}:F>");
             var active = Active(ev);
             AddPartyFields(eb, active, detailed, inline: false, reserve: 1);
             AddListField(eb, "Unassigned", active.Where(s => !IsPlaced(s)), detailed);
@@ -91,8 +91,8 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
 
     private bool IsPlaced(Signup s) => PartyService.IsPlaced(Layout, s);
 
-    public static string Jump(SanctuaryEvent ev, ulong guildId) =>
-        ev.MessageId == 0 ? $"#{ev.Id}" : $"[#{ev.Id}](https://discord.com/channels/{guildId}/{ev.ChannelId}/{ev.MessageId})";
+    public static string Jump(SanctuaryEvent ev) =>
+        ev.MessageId == 0 ? $"#{ev.Id}" : $"[#{ev.Id}](https://discord.com/channels/{ev.GuildId}/{ev.ChannelId}/{ev.MessageId})";
 
     private EmbedBuilder Header(SanctuaryEvent ev, string title) => new EmbedBuilder()
         .WithTitle(title)

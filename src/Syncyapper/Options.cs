@@ -3,6 +3,7 @@ namespace Syncyapper;
 public sealed class BotOptions
 {
     public string Token { get; set; } = "";
+    /// <summary>Only used to move data from the single-server version. New servers use /setup.</summary>
     public ulong GuildId { get; set; }
     public ulong LeadRoleId { get; set; }
     public ulong MemberRoleId { get; set; }
@@ -54,13 +55,13 @@ public sealed class PartyTemplate
 
 public sealed class AuditLogOptions
 {
-    /// <summary>Basic audit log: sign ups, withdrawals, registrations.</summary>
+    /// <summary>Whether a new server starts with the basic log (registrations, sign ups) on.</summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Broader log: every command, party moves, notifications, profile edits.</summary>
+    /// <summary>Whether a new server starts with the verbose log (profile edits, party moves) on.</summary>
     public bool Verbose { get; set; }
 
-    /// <summary>Optional Discord channel to mirror audit entries into. 0 = off.</summary>
+    /// <summary>Only used to move data from the single-server version. Servers set theirs with /setup.</summary>
     public ulong ChannelId { get; set; }
 }
 

@@ -9,7 +9,7 @@ using Syncyapper.Modules;
 
 namespace Syncyapper.Bot;
 
-/// <summary>Connects to Discord, registers slash commands to the guild and routes interactions.</summary>
+/// <summary>Connects to Discord, registers slash commands in every server and routes interactions.</summary>
 public sealed class BotService(
     DiscordSocketClient client,
     InteractionService interactions,
@@ -27,19 +27,15 @@ public sealed class BotService(
                 "Bot:Token is missing. From the repo root run: dotnet user-secrets set \"Bot:Token\" \"<token>\" --project src/Syncyapper " +
                 "(or set the SYNCY_Bot__Token environment variable, or put it in src/Syncyapper/appsettings.Local.json).");
 
-        var missing = new List<string>();
-        if (_opt.GuildId == 0) missing.Add("Bot:GuildId");
-        if (_opt.LeadRoleId == 0) missing.Add("Bot:LeadRoleId");
-        if (_opt.MemberRoleId == 0) missing.Add("Bot:MemberRoleId");
-        if (sanctuary.CurrentValue.Classes.Count == 0) missing.Add("Sanctuary:Classes");
-        if (missing.Count > 0)
-            throw new InvalidOperationException($"Missing config: {string.Join(", ", missing)}.");
+        if (sanctuary.CurrentValue.Classes.Count == 0)
+            throw new InvalidOperationException("Missing config: Sanctuary:Classes.");
 
         interactions.AddTypeConverter<CharacterClass>(new CharacterClassConverter(sanctuary));
 
         client.Log += LogDiscord;
         interactions.Log += LogDiscord;
         client.Ready += OnReady;
+        client.JoinedGuild += RegisterCommands;
         client.InteractionCreated += OnInteraction;
         interactions.InteractionExecuted += OnInteractionExecuted;
 
@@ -56,8 +52,21 @@ public sealed class BotService(
 
     private async Task OnReady()
     {
-        await interactions.RegisterCommandsToGuildAsync(_opt.GuildId);
-        logger.LogInformation("Logged in as {User}, commands registered to guild {Guild}", client.CurrentUser, _opt.GuildId);
+        logger.LogInformation("Logged in as {User}, serving {Count} server(s)", client.CurrentUser, client.Guilds.Count);
+        foreach (var guild in client.Guilds) await RegisterCommands(guild);
+    }
+
+    private async Task RegisterCommands(SocketGuild guild)
+    {
+        try
+        {
+            await interactions.RegisterCommandsToGuildAsync(guild.Id);
+            logger.LogInformation("Commands registered to {Guild} ({GuildId})", guild.Name, guild.Id);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not register commands to {Guild} ({GuildId})", guild.Name, guild.Id);
+        }
     }
 
     private async Task OnInteraction(SocketInteraction interaction)

@@ -1,6 +1,5 @@
 using Discord;
 using Discord.Interactions;
-using Microsoft.Extensions.Options;
 using Syncyapper.Data;
 using Syncyapper.Preconditions;
 using Syncyapper.Services;
@@ -10,8 +9,10 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [RequireLead]
 [Group("party", "Party setup for an event")]
-public sealed class PartyModule(PartyService parties, EventBoard board, IOptions<BotOptions> bot) : InteractionModuleBase<SocketInteractionContext>
+public sealed class PartyModule(PartyService parties, EventBoard board) : InteractionModuleBase<SocketInteractionContext>
 {
+    private ulong GuildId => Context.Interaction.GuildId!.Value;
+
     [SlashCommand("assign", "Put a signed-up member into a party slot (swaps if the slot is taken)")]
     public async Task Assign(
         [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
@@ -19,7 +20,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board, IOptions
         [Summary("party"), Autocomplete(typeof(PartyNameAutocomplete))] int party,
         [Summary("slot"), Autocomplete(typeof(PartySlotAutocomplete))] int slot)
     {
-        var result = await parties.AssignAsync(eventId, Context.User.Id, user.Id, party, slot);
+        var result = await parties.AssignAsync(GuildId, eventId, Context.User.Id, user.Id, party, slot);
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -41,7 +42,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board, IOptions
         [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
         [Summary("user")] IUser user)
     {
-        var result = await parties.UnassignAsync(eventId, Context.User.Id, user.Id);
+        var result = await parties.UnassignAsync(GuildId, eventId, Context.User.Id, user.Id);
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -53,7 +54,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board, IOptions
     [SlashCommand("clear", "Unassign everyone in an event")]
     public async Task Clear([Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId)
     {
-        var result = await parties.ClearAsync(eventId, Context.User.Id);
+        var result = await parties.ClearAsync(GuildId, eventId, Context.User.Id);
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -67,19 +68,19 @@ public sealed class PartyModule(PartyService parties, EventBoard board, IOptions
         [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
         [Summary("public", "Post it in the channel instead of only to you")] bool isPublic = false)
     {
-        var ev = await parties.GetEventAsync(eventId);
+        var ev = await parties.GetEventAsync(GuildId, eventId);
         if (ev is null)
         {
             await RespondAsync("Event not found.", ephemeral: true);
             return;
         }
-        await RespondAsync(embed: board.BuildPartyView(ev, bot.Value.GuildId), ephemeral: !isPublic, allowedMentions: AllowedMentions.None);
+        await RespondAsync(embed: board.BuildPartyView(ev), ephemeral: !isPublic, allowedMentions: AllowedMentions.None);
     }
 
     /// <summary>Reply to the Lead and update the public event post.</summary>
     private async Task Done(SanctuaryEvent ev, string text)
     {
-        await RespondAsync(text, embed: board.BuildPartyView(ev, bot.Value.GuildId), ephemeral: true, allowedMentions: AllowedMentions.None);
+        await RespondAsync(text, embed: board.BuildPartyView(ev), ephemeral: true, allowedMentions: AllowedMentions.None);
         await board.RefreshAsync(ev);
     }
 }

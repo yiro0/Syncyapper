@@ -11,6 +11,8 @@ namespace Syncyapper.Tests;
 /// <summary>In-memory SQLite + services wired like the bot, without Discord.</summary>
 public sealed class TestDb : IDisposable
 {
+    public const ulong Guild = 500, OtherGuild = 600;
+
     private readonly SqliteConnection _conn = new("Data Source=:memory:");
     public BotDbContext Db { get; }
     public SanctuaryOptions Sanctuary { get; } = new()
@@ -33,6 +35,8 @@ public sealed class TestDb : IDisposable
     }
 
     public AuditLog AuditLog() => new(Db, new DiscordSocketClient(), Snap(Audit), NullLogger<AuditLog>.Instance);
+
+    public GuildSettingsService Settings() => new(Db, AuditLog(), Snap(Audit));
 
     public MemberService Members() => new(Db, AuditLog(), Snap(Sanctuary), Snap(Profile));
 

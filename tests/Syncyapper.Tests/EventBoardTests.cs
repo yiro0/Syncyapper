@@ -10,15 +10,15 @@ public sealed class EventBoardTests : IDisposable
 
     private async Task<SanctuaryEvent> EventWith(int people, int placed)
     {
-        var ev = (await _t.EventsSvc().CreateAsync(Lead, "Sanctuary A", "<t:1795871220>", "Bring potions", 9)).Value!;
+        var ev = (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "Sanctuary A", "<t:1795871220>", "Bring potions", 9)).Value!;
         for (var i = 0; i < people; i++)
         {
             var user = (ulong)(100 + i);
-            await _t.Members().RegisterAsync(user, new ProfileInput($"Char{i}", "Cleric", 1000 + i, 500));
-            await _t.EventsSvc().RespondAsync(ev.Id, user, (i % 5) switch { 3 => SignupStatus.Tentative, 4 => SignupStatus.Declined, _ => SignupStatus.SignedUp });
-            if (i < placed) await _t.Parties().AssignAsync(ev.Id, Lead, user, i / 5 % 2, i % 5);
+            await _t.Members().RegisterAsync(TestDb.Guild, user, new ProfileInput($"Char{i}", "Cleric", 1000 + i, 500));
+            await _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, user, (i % 5) switch { 3 => SignupStatus.Tentative, 4 => SignupStatus.Declined, _ => SignupStatus.SignedUp });
+            if (i < placed) await _t.Parties().AssignAsync(TestDb.Guild, ev.Id, Lead, user, i / 5 % 2, i % 5);
         }
-        return (await _t.Parties().GetEventAsync(ev.Id))!;
+        return (await _t.Parties().GetEventAsync(TestDb.Guild, ev.Id))!;
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class EventBoardTests : IDisposable
     {
         var ev = await EventWith(people: 300, placed: 10);
         var embed = _t.Board().BuildEmbed(ev);
-        var view = _t.Board().BuildPartyView(ev, 1);
+        var view = _t.Board().BuildPartyView(ev);
 
         Assert.True(embed.Length <= 6000);
         Assert.True(view.Length <= 6000);

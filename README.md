@@ -6,14 +6,11 @@ Discord sign-up bot for Aion 2 Sanctuary runs. C# / .NET 10, Discord.Net, SQLite
 
 1. Discord Developer Portal → your app → **Bot**: copy the token, enable **Server Members Intent**.
 2. Invite with scopes `bot` + `applications.commands`.
-3. Put your IDs and token in user-secrets (never commit the token):
+3. Put the token in user-secrets (never commit it):
 
 ```powershell
 # run from the repo root
 dotnet user-secrets set "Bot:Token" "<bot token>" --project src/Syncyapper
-dotnet user-secrets set "Bot:GuildId" "<server id>" --project src/Syncyapper
-dotnet user-secrets set "Bot:LeadRoleId" "<lead role id>" --project src/Syncyapper
-dotnet user-secrets set "Bot:MemberRoleId" "<member role id>" --project src/Syncyapper
 ```
 
 Alternatively copy the `Bot` section into `src/Syncyapper/appsettings.Local.json` (git-ignored).
@@ -26,7 +23,15 @@ dotnet run --project src/Syncyapper
 
 The SQLite database (`syncyapper.db`) is created/migrated on start. Logs go to the console and `logs/`.
 
+5. In every server the bot is in, the server owner runs `/setup` and picks at least a Lead role and a Member role.
+
+One running bot serves all servers it is invited to. Each server has its own roles, channels, members, events and logs.
+
 ## Commands
+
+Server owner or Lead:
+
+- `/setup [lead_role] [member_role] [remove_role] [signup_channel] [log_channel] [logging]` - without options it shows the current settings. Roles are added one at a time, several are allowed.
 
 Member:
 
@@ -54,9 +59,7 @@ Lead:
 - `Events:TimeZone` / `Events:DateTimeFormat` – only used when a Lead types plain text instead of a Discord timestamp code (default `UTC`, `yyyy-MM-dd HH:mm`). Posts always show Discord timestamps, so every viewer sees their own local time.
 - `Events:Sanctuaries` – sanctuary names offered in autocomplete; `Events:RestrictToKnownSanctuaries` to only allow those.
 - `Profile` – character name length and combat power / gear score ranges.
-- `AuditLog:Enabled` – basic log (sign up / withdraw / register times).
-- `AuditLog:Verbose` – broader log (party moves, notifications, profile edits).
-- `AuditLog:ChannelId` – optional Discord channel to mirror the log into (0 = off).
+- `AuditLog:Enabled` / `AuditLog:Verbose` - logging a new server starts with. Change it per server with `/setup logging`.
 
 ## Migrations
 

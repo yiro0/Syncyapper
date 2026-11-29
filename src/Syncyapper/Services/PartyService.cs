@@ -11,12 +11,12 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
 {
     public IReadOnlyList<PartyTemplate> Layout => sanctuary.Value.Parties;
 
-    public Task<SanctuaryEvent?> GetEventAsync(int eventId) =>
-        db.Events.Include(e => e.Signups).ThenInclude(s => s.Member).FirstOrDefaultAsync(e => e.Id == eventId);
+    public Task<SanctuaryEvent?> GetEventAsync(ulong guildId, int eventId) =>
+        db.Events.Include(e => e.Signups).ThenInclude(s => s.Member).FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
 
-    public async Task<Result<AssignOutcome>> AssignAsync(int eventId, ulong leadId, ulong userId, int partyIndex, int slotIndex)
+    public async Task<Result<AssignOutcome>> AssignAsync(ulong guildId, int eventId, ulong leadId, ulong userId, int partyIndex, int slotIndex)
     {
-        var ev = await GetEventAsync(eventId);
+        var ev = await GetEventAsync(guildId, eventId);
         if (ev is null) return Result<AssignOutcome>.Fail("Event not found.");
         if (ev.Status == EventStatus.Cancelled) return Result<AssignOutcome>.Fail("That event is cancelled.");
 
@@ -45,14 +45,14 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
         signup.SlotIndex = slotIndex;
         await db.SaveChangesAsync();
 
-        await audit.VerboseAsync(leadId, "party-assign", userId, ev.Id,
+        await audit.VerboseAsync(guildId, leadId, "party-assign", userId, ev.Id,
             $"{from} → {SlotName(partyIndex, slotIndex)}" + (occupant is null ? "" : $"; {occupant.Member.CharacterName} → {SlotName(occupant.PartyIndex, occupant.SlotIndex)}"));
         return Result<AssignOutcome>.Success(new AssignOutcome(ev, signup, occupant?.Member));
     }
 
-    public async Task<Result<SanctuaryEvent>> UnassignAsync(int eventId, ulong leadId, ulong userId)
+    public async Task<Result<SanctuaryEvent>> UnassignAsync(ulong guildId, int eventId, ulong leadId, ulong userId)
     {
-        var ev = await GetEventAsync(eventId);
+        var ev = await GetEventAsync(guildId, eventId);
         if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
 
         var signup = ev.Signups.FirstOrDefault(s => s.Member.DiscordUserId == userId);
@@ -63,19 +63,19 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
         signup.SlotIndex = null;
         await db.SaveChangesAsync();
 
-        await audit.VerboseAsync(leadId, "party-unassign", userId, ev.Id, from);
+        await audit.VerboseAsync(guildId, leadId, "party-unassign", userId, ev.Id, from);
         return Result<SanctuaryEvent>.Success(ev);
     }
 
-    public async Task<Result<SanctuaryEvent>> ClearAsync(int eventId, ulong leadId)
+    public async Task<Result<SanctuaryEvent>> ClearAsync(ulong guildId, int eventId, ulong leadId)
     {
-        var ev = await GetEventAsync(eventId);
+        var ev = await GetEventAsync(guildId, eventId);
         if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
 
         foreach (var s in ev.Signups) { s.PartyIndex = null; s.SlotIndex = null; }
         await db.SaveChangesAsync();
 
-        await audit.VerboseAsync(leadId, "party-clear", eventId: ev.Id);
+        await audit.VerboseAsync(guildId, leadId, "party-clear", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);
     }
 

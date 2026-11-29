@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Serilog;
 using Syncyapper;
 using Syncyapper.Bot;
@@ -33,6 +34,7 @@ builder.Services.Configure<ProfileOptions>(builder.Configuration.GetSection("Pro
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<AuditLog>();
+builder.Services.AddScoped<GuildSettingsService>();
 builder.Services.AddScoped<MemberService>();
 builder.Services.Configure<EventOptions>(builder.Configuration.GetSection("Events"));
 builder.Services.AddScoped<EventService>();
@@ -64,6 +66,9 @@ using (var scope = host.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<BotDbContext>();
     await db.Database.MigrateAsync();
+    await LegacyImport.RunAsync(db,
+        scope.ServiceProvider.GetRequiredService<IOptions<BotOptions>>().Value,
+        scope.ServiceProvider.GetRequiredService<IOptions<AuditLogOptions>>().Value);
     var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     log.LogInformation("Config and logs folder: {Folder}", builder.Environment.ContentRootPath);
     log.LogInformation("Database: {Path}", Path.GetFullPath(db.Database.GetDbConnection().DataSource));

@@ -11,7 +11,7 @@ public sealed class EventServiceTests : IDisposable
 
     private async Task<SanctuaryEvent> NewEvent()
     {
-        var r = await _t.EventsSvc().CreateAsync(Lead, "Sanctuary A", "2026-12-01 20:00", null, 99);
+        var r = await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "Sanctuary A", "2026-12-01 20:00", null, 99);
         Assert.True(r.Ok, r.Error);
         return r.Value!;
     }
@@ -32,7 +32,7 @@ public sealed class EventServiceTests : IDisposable
     public async Task Create_accepts_discord_timestamps_regardless_of_time_zone(string time)
     {
         _t.Events.TimeZone = "America/New_York";
-        var r = await _t.EventsSvc().CreateAsync(Lead, "X", time, null, 99);
+        var r = await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "X", time, null, 99);
         Assert.True(r.Ok, r.Error);
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1795871220).UtcDateTime, r.Value!.StartsAtUtc);
     }
@@ -43,7 +43,7 @@ public sealed class EventServiceTests : IDisposable
     [InlineData("2026-11-01 20:00", "past")]
     public async Task Create_rejects_bad_time(string time, string expected)
     {
-        var r = await _t.EventsSvc().CreateAsync(Lead, "X", time, null, 99);
+        var r = await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "X", time, null, 99);
         Assert.False(r.Ok);
         Assert.Contains(expected, r.Error);
     }
@@ -52,18 +52,18 @@ public sealed class EventServiceTests : IDisposable
     public async Task Create_uses_known_name_casing_and_can_restrict()
     {
         _t.Events.Sanctuaries = ["Altar of Avarice"];
-        var r = await _t.EventsSvc().CreateAsync(Lead, "altar of avarice", "2026-12-01 20:00", null, 99);
+        var r = await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "altar of avarice", "2026-12-01 20:00", null, 99);
         Assert.Equal("Altar of Avarice", r.Value!.Sanctuary);
 
         _t.Events.RestrictToKnownSanctuaries = true;
-        Assert.False((await _t.EventsSvc().CreateAsync(Lead, "Other", "2026-12-01 20:00", null, 99)).Ok);
+        Assert.False((await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "Other", "2026-12-01 20:00", null, 99)).Ok);
     }
 
     [Fact]
     public async Task Respond_requires_registration()
     {
         var ev = await NewEvent();
-        var r = await _t.EventsSvc().RespondAsync(ev.Id, Alice, SignupStatus.SignedUp);
+        var r = await _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp);
         Assert.False(r.Ok);
         Assert.Contains("register", r.Error);
     }
@@ -72,15 +72,15 @@ public sealed class EventServiceTests : IDisposable
     public async Task Respond_signs_up_changes_and_withdraws()
     {
         var ev = await NewEvent();
-        await _t.Members().RegisterAsync(Alice, new ProfileInput("Alice", "Cleric", 1, 1));
+        await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", 1, 1));
         var svc = _t.EventsSvc();
 
-        Assert.True((await svc.RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
-        Assert.False((await svc.RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
-        Assert.True((await svc.RespondAsync(ev.Id, Alice, SignupStatus.Tentative)).Ok);
+        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+        Assert.False((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Tentative)).Ok);
         Assert.Equal(SignupStatus.Tentative, (await _t.Db.Signups.SingleAsync()).Status);
 
-        Assert.True((await svc.RespondAsync(ev.Id, Alice, null)).Ok);
+        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, null)).Ok);
         Assert.Empty(_t.Db.Signups);
         Assert.Contains(_t.Db.AuditEntries, a => a.Action == "signup-signedup");
         Assert.Contains(_t.Db.AuditEntries, a => a.Action == "withdraw");
@@ -90,18 +90,18 @@ public sealed class EventServiceTests : IDisposable
     public async Task Respond_blocked_when_closed_and_after_unregister()
     {
         var ev = await NewEvent();
-        await _t.Members().RegisterAsync(Alice, new ProfileInput("Alice", "Cleric", 1, 1));
-        await _t.Members().RegisterAsync(Bob, new ProfileInput("Bob", "Chanter", 1, 1));
-        await _t.Members().UnregisterAsync(Bob);
+        await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", 1, 1));
+        await _t.Members().RegisterAsync(TestDb.Guild, Bob, new ProfileInput("Bob", "Chanter", 1, 1));
+        await _t.Members().UnregisterAsync(TestDb.Guild, Bob);
 
-        Assert.False((await _t.EventsSvc().RespondAsync(ev.Id, Bob, SignupStatus.SignedUp)).Ok);
+        Assert.False((await _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, Bob, SignupStatus.SignedUp)).Ok);
 
-        Assert.True((await _t.EventsSvc().CloseAsync(ev.Id, Lead)).Ok);
-        Assert.False((await _t.EventsSvc().RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
-        Assert.Empty(await _t.EventsSvc().ListOpenAsync());
+        Assert.True((await _t.EventsSvc().CloseAsync(TestDb.Guild, ev.Id, Lead)).Ok);
+        Assert.False((await _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+        Assert.Empty(await _t.EventsSvc().ListOpenAsync(TestDb.Guild));
 
-        Assert.True((await _t.EventsSvc().ReopenAsync(ev.Id, Lead)).Ok);
-        Assert.True((await _t.EventsSvc().RespondAsync(ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+        Assert.True((await _t.EventsSvc().ReopenAsync(TestDb.Guild, ev.Id, Lead)).Ok);
+        Assert.True((await _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
     }
 
     public void Dispose() => _t.Dispose();
