@@ -65,3 +65,9 @@ appsettings.Local.json
 bot-token.txt
 *token*.txt
 .claude/settings.local.json
+
+# private notes (local only)
+ROADMAP.md
+notes/
+*.private.md
+assets/class-icons/*.png
