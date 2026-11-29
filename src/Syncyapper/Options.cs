@@ -12,6 +12,9 @@ public sealed class SanctuaryOptions
 {
     public List<string> Classes { get; set; } = [];
     public List<PartyTemplate> Parties { get; set; } = [];
+
+    /// <summary>Class name → icon file in assets/class-icons. Placeholder until icons are uploaded as emojis.</summary>
+    public Dictionary<string, string> ClassIcons { get; set; } = [];
 }
 
 public sealed class EventOptions
