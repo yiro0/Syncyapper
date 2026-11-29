@@ -38,6 +38,8 @@ builder.Services.Configure<EventOptions>(builder.Configuration.GetSection("Event
 builder.Services.AddScoped<EventService>();
 builder.Services.AddScoped<EventBoard>();
 builder.Services.AddScoped<PartyService>();
+builder.Services.Configure<List<GameServer>>(builder.Configuration.GetSection("GameServers"));
+builder.Services.AddSingleton<GameServers>();
 
 var connectionString = builder.Configuration.GetConnectionString("Default");
 if (string.IsNullOrWhiteSpace(connectionString))

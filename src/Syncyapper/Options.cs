@@ -60,3 +60,12 @@ public sealed class AuditLogOptions
     /// <summary>Optional Discord channel to mirror audit entries into. 0 = off.</summary>
     public ulong ChannelId { get; set; }
 }
+
+public sealed class GameServer
+{
+    public string Name { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public string Faction { get; set; } = "";
+    public string Region { get; set; } = "";
+    public string Group { get; set; } = "";
+}
