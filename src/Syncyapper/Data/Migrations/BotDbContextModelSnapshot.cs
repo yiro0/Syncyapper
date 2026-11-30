@@ -115,6 +115,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<ulong>("GuildId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("CloseMinutesBefore")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("CustomReminders")
                         .HasColumnType("TEXT");
 
@@ -206,6 +209,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<ulong>("ChannelId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("ClosedAutomatically")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -237,6 +243,9 @@ namespace Syncyapper.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Reminders")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ReopenedAtUtc")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Sanctuary")

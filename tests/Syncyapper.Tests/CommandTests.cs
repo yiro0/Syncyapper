@@ -74,6 +74,23 @@ public sealed class CommandTests : IAsyncLifetime
         Assert.All(embeds, e => Assert.True(e.Description.Length <= 4096));
     }
 
+    [Fact]
+    public void Lead_commands_also_offer_closed_events()
+    {
+        var pickers = _commands.SlashCommands
+            .Where(c => c.Module.Preconditions.OfType<RequireLeadAttribute>().Any())
+            .SelectMany(c => c.Parameters.Where(p => p.Name == "event").Select(p => (Command: FullName(c), Handler: p.AutocompleteHandler?.GetType())))
+            .ToList();
+
+        Assert.NotEmpty(pickers);
+        Assert.All(pickers, p => Assert.Equal(p.Command switch
+        {
+            "/event reopen" => typeof(ReopenableEventAutocomplete),
+            "/event close" => typeof(OpenEventAutocomplete),
+            _ => typeof(ManagedEventAutocomplete)
+        }, p.Handler));
+    }
+
     private static string FullName(SlashCommandInfo c) => "/" + (c.Module.SlashGroupName is { } group ? $"{group} " : "") + c.Name;
 
     private SlashCommandInfo Command(string name) => _commands.SlashCommands.Single(c => c.Name == name);

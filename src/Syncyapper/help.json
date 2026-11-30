@@ -57,8 +57,26 @@
     {
       "Command": "/event list",
       "For": "Lead",
-      "Pl": "Pokazuje otwarte eventy.",
-      "En": "Lists open events."
+      "Pl": "Pokazuje otwarte i zamknięte eventy.",
+      "En": "Lists open and closed events."
+    },
+    {
+      "Command": "/event add",
+      "For": "Lead",
+      "Pl": "Zapisuje wybraną osobę (także po zamknięciu zapisów).",
+      "En": "Signs someone up (also after sign-ups close)."
+    },
+    {
+      "Command": "/event remove",
+      "For": "Lead",
+      "Pl": "Wypisuje osobę z eventu (liczy się jako Nie).",
+      "En": "Takes someone off an event (counts as No)."
+    },
+    {
+      "Command": "/event reschedule",
+      "For": "Lead",
+      "Pl": "Zmienia termin, odpowiedzi zostają.",
+      "En": "Changes the time, answers stay."
     },
     {
       "Command": "/event close",

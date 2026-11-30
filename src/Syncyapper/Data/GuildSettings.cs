@@ -35,6 +35,9 @@ public sealed class GuildSettings
 
     public LogLevelSetting Logging { get; set; }
 
+    /// <summary>How many minutes before the start members' sign-ups close. Null = Events:CloseMinutesBefore.</summary>
+    public int? CloseMinutesBefore { get; set; }
+
     public ReminderPreset Reminders { get; set; }
     public string? CustomReminders { get; set; }
 

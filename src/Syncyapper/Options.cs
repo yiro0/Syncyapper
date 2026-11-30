@@ -35,6 +35,13 @@ public sealed class EventOptions
     /// <summary>If true, only names from Sanctuaries are accepted.</summary>
     public bool RestrictToKnownSanctuaries { get; set; }
 
+    /// <summary>How many minutes before the start members' sign-ups close, unless the server sets its own. 0 = at start.</summary>
+    public int CloseMinutesBefore { get; set; } = 30;
+    public int CloseMinutesMax { get; set; } = 10080;
+
+    /// <summary>How long after the start Leads are still offered an event in command suggestions.</summary>
+    public int ManageDaysAfterStart { get; set; } = 7;
+
     public int NoteMaxLength { get; set; } = 500;
 }
 

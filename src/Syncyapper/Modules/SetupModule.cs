@@ -19,10 +19,11 @@ public sealed class SetupModule(GuildSettingsService settings) : InteractionModu
         [Summary("signup_channel", "Default channel for event posts")] ITextChannel? signupChannel = null,
         [Summary("log_channel", "Channel for bot logs")] ITextChannel? logChannel = null,
         [Summary("voice_channel", "Voice channel people meet in")] IVoiceChannel? voiceChannel = null,
-        [Summary("logging", "How much to log")] LogLevelSetting? logging = null)
+        [Summary("logging", "How much to log")] LogLevelSetting? logging = null,
+        [Summary("close_minutes", "Minutes before the start when members' sign-ups close (0 = at start)")] int? closeMinutes = null)
     {
         var guildId = Context.Interaction.GuildId!.Value;
-        var input = new SetupInput(leadRole?.Id, memberRole?.Id, removeRole?.Id, signupChannel?.Id, logChannel?.Id, logging, voiceChannel?.Id);
+        var input = new SetupInput(leadRole?.Id, memberRole?.Id, removeRole?.Id, signupChannel?.Id, logChannel?.Id, logging, voiceChannel?.Id, closeMinutes);
 
         GuildSettings? current;
         if (input == new SetupInput())
@@ -42,7 +43,7 @@ public sealed class SetupModule(GuildSettingsService settings) : InteractionModu
         await RespondAsync(embed: Render(current ?? new GuildSettings()), ephemeral: true, allowedMentions: AllowedMentions.None);
     }
 
-    private static Embed Render(GuildSettings s) => new EmbedBuilder()
+    private Embed Render(GuildSettings s) => new EmbedBuilder()
         .WithTitle("Server setup")
         .AddField("Lead roles", Roles(s, RoleKind.Lead))
         .AddField("Member roles", Roles(s, RoleKind.Member))
@@ -50,6 +51,7 @@ public sealed class SetupModule(GuildSettingsService settings) : InteractionModu
         .AddField("Voice channel", Channel(s.VoiceChannelId, "not set"), inline: true)
         .AddField("Log channel", Channel(s.LogChannelId, "none"), inline: true)
         .AddField("Logging", s.Logging.ToString(), inline: true)
+        .AddField("Sign-ups close", settings.CloseMinutesBefore(s) is var m and > 0 ? $"{m} min before start" : "at start", inline: true)
         .Build();
 
     private static string Roles(GuildSettings s, RoleKind kind)

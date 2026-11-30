@@ -38,7 +38,7 @@ public sealed class TestDb : IDisposable
 
     public AuditLog AuditLog() => new(Db, new DiscordSocketClient(), Snap(Audit), NullLogger<AuditLog>.Instance);
 
-    public GuildSettingsService Settings() => new(Db, AuditLog(), Snap(Audit));
+    public GuildSettingsService Settings() => new(Db, AuditLog(), Snap(Audit), Snap(Events));
 
     public MemberService Members() => new(Db, AuditLog(), new GameServers(new StaticMonitor<List<GameServer>>(Servers)), Snap(Sanctuary), Snap(Profile));
 

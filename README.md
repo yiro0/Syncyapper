@@ -31,7 +31,7 @@ One running bot serves all servers it is invited to. Each server has its own rol
 
 Server administrator:
 
-- `/setup [lead_role] [member_role] [remove_role] [signup_channel] [voice_channel] [log_channel] [logging]` - without options it shows the current settings. Roles are added one at a time, several are allowed.
+- `/setup [lead_role] [member_role] [remove_role] [signup_channel] [voice_channel] [log_channel] [logging] [close_minutes]` - without options it shows the current settings. Roles are added one at a time, several are allowed.
 
 Member:
 
@@ -46,7 +46,10 @@ Member:
 Lead:
 
 - `/event create sanctuary time [note] [channel] [voice]` – posts the sign-up message with buttons. The post shows the parties, unassigned and No lists and updates live. `time` accepts a Discord timestamp code (`<t:1795871220:F>`, e.g. from hammertime.cyou), unix seconds, or plain text in `Events:DateTimeFormat`
-- `/event list` – open events with response counts
+- `/event list` – open and closed events with response counts
+- `/event add event user [character] [even_if_no] [tell]` – sign someone up, also after sign-ups close
+- `/event remove event user [tell]` – take someone off; they count as No and aren't reminded
+- `/event reschedule event time [ping]` – new time, answers and parties stay
 - `/event close | cancel | reopen event`
 - `/event ping event who [message]` – ping everyone who said Yes, hasn't answered, is in a party or isn't
 - `/event takeover event` – become the event's Lead, so Lead pings go to you
@@ -67,6 +70,7 @@ Lead:
 - `Sanctuary:ClassIcons` / `ClassIconFolder` – class icon files. The bot uploads missing ones as application emojis on start.
 - `help.json` – texts of `/help` in Polish and English.
 - `GameServers` – game servers offered on `/register`. Names and tags must be unique.
+- `Events:CloseMinutesBefore` – when members' sign-ups close by themselves (default 30 minutes before start, 0 = at start). Change it per server with `/setup close_minutes`. Leads can still manage closed events.
 - `Reminders` – default reminder times, how late a reminder may still be sent, Lead ping timing, manual ping cooldown.
 - `Profile` – characters per user (`MaxCharacters`), character name length and combat power / gear score ranges.
 - `AuditLog:Enabled` / `AuditLog:Verbose` - logging a new server starts with. Change it per server with `/setup logging`.
