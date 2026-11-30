@@ -60,7 +60,7 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             var unix = new DateTimeOffset(DateTime.SpecifyKind(e.StartsAtUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
             var counts = e.Signups.GroupBy(s => s.Status).ToDictionary(g => g.Key, g => g.Count());
             return $"{EventBoard.Jump(e)} **{e.Sanctuary}** <t:{unix}:f> — "
-                 + $"✅ {counts.GetValueOrDefault(SignupStatus.SignedUp)} · ❔ {counts.GetValueOrDefault(SignupStatus.Tentative)} · ❌ {counts.GetValueOrDefault(SignupStatus.Declined)}";
+                 + $"✅ {counts.GetValueOrDefault(SignupStatus.SignedUp)} · ❌ {counts.GetValueOrDefault(SignupStatus.Declined)}";
         });
         await RespondAsync(embed: new EmbedBuilder().WithTitle("Open events").WithDescription(string.Join("\n", lines)).Build(), ephemeral: true);
     }

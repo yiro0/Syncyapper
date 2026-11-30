@@ -69,7 +69,7 @@ public sealed class EventServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Respond_signs_up_changes_and_withdraws()
+    public async Task Answer_stays_until_the_other_one_is_given()
     {
         var ev = await NewEvent();
         await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", 1, 1));
@@ -77,13 +77,13 @@ public sealed class EventServiceTests : IDisposable
 
         Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
         Assert.False((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
-        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Tentative)).Ok);
-        Assert.Equal(SignupStatus.Tentative, (await _t.Db.Signups.SingleAsync()).Status);
+        Assert.Equal(SignupStatus.SignedUp, (await _t.Db.Signups.SingleAsync()).Status);
 
-        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, null)).Ok);
-        Assert.Empty(_t.Db.Signups);
+        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+        Assert.False((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+        Assert.Equal(SignupStatus.Declined, (await _t.Db.Signups.SingleAsync()).Status);
         Assert.Contains(_t.Db.AuditEntries, a => a.Action == "signup-signedup");
-        Assert.Contains(_t.Db.AuditEntries, a => a.Action == "withdraw");
+        Assert.Contains(_t.Db.AuditEntries, a => a.Action == "signup-declined");
     }
 
     [Fact]

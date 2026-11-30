@@ -39,15 +39,16 @@ Member:
 - `/member update [character] …` – change any detail of a character (your default one if not picked), `make_default` to use it when signing up
 - `/member remove character` – remove a character
 - `/member view [user]` – your profile (Leads can view anyone)
-- `/signup event [response] [character]` – sign up / tentative / decline / withdraw (same as the buttons on the event post). Uses your default character; with several the bot asks which one
+- `/signup event [response] [character]` – answer Yes or No (same as the buttons on the event post). The answer stays until the other one is given. Uses your default character; with several the bot asks which one
+- `/help` – every command in Polish and English (shows only what you can use)
 - `/unregister` – leave all open events; no sign ups or pings until you `/register` again
 
 Lead:
 
-- `/event create sanctuary time [note] [channel] [voice]` – posts the sign-up message with buttons. The post shows the parties, unassigned, tentative and declined lists and updates live. `time` accepts a Discord timestamp code (`<t:1795871220:F>`, e.g. from hammertime.cyou), unix seconds, or plain text in `Events:DateTimeFormat`
+- `/event create sanctuary time [note] [channel] [voice]` – posts the sign-up message with buttons. The post shows the parties, unassigned and No lists and updates live. `time` accepts a Discord timestamp code (`<t:1795871220:F>`, e.g. from hammertime.cyou), unix seconds, or plain text in `Events:DateTimeFormat`
 - `/event list` – open events with response counts
 - `/event close | cancel | reopen event`
-- `/party assign event user party slot` – place a signed-up/tentative member; slot autocomplete shows who holds each slot; a taken slot is swapped
+- `/party assign event user party slot` – place a signed-up member; slot autocomplete shows who holds each slot; a taken slot is swapped
 - `/party unassign event user`, `/party clear event`
 - `/party view event [public]` – parties with class/CP plus the unassigned list
 
@@ -59,6 +60,8 @@ Lead:
 - `Sanctuary:Parties` – party layout. Each party has a name and a list of slots; add/remove parties or slots to change party size.
 - `Events:TimeZone` / `Events:DateTimeFormat` – only used when a Lead types plain text instead of a Discord timestamp code (default `UTC`, `yyyy-MM-dd HH:mm`). Posts always show Discord timestamps, so every viewer sees their own local time.
 - `Events:Sanctuaries` – sanctuary names offered in autocomplete; `Events:RestrictToKnownSanctuaries` to only allow those.
+- `Sanctuary:ClassIcons` / `ClassIconFolder` – class icon files. The bot uploads missing ones as application emojis on start.
+- `help.json` – texts of `/help` in Polish and English.
 - `GameServers` – game servers offered on `/register`. Names and tags must be unique.
 - `Profile` – characters per user (`MaxCharacters`), character name length and combat power / gear score ranges.
 - `AuditLog:Enabled` / `AuditLog:Verbose` - logging a new server starts with. Change it per server with `/setup logging`.

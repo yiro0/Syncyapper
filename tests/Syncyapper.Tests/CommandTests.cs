@@ -2,10 +2,12 @@ using Discord;
 using Discord.Interactions;
 using Discord.WebSocket;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Syncyapper.Data;
 using Syncyapper.Modules;
+using Syncyapper.Preconditions;
 using Syncyapper.Services;
 
 namespace Syncyapper.Tests;
@@ -24,12 +26,51 @@ public sealed class CommandTests : IAsyncLifetime
             .AddDbContext<BotDbContext>(o => o.UseSqlite("Data Source=:memory:"))
             .AddScoped<AuditLog>().AddScoped<GuildSettingsService>().AddScoped<MemberService>()
             .AddScoped<EventService>().AddScoped<EventBoard>().AddScoped<PartyService>()
-            .AddSingleton<GameServers>()
+            .AddSingleton<GameServers>().AddSingleton<ClassIcons>()
+            .Configure<List<HelpLine>>(o => o.AddRange(Help))
             .Configure<SanctuaryOptions>(o => o.Classes = ["Cleric"])
             .BuildServiceProvider();
         _commands.AddTypeConverter<CharacterClass>(
             new CharacterClassConverter(services.GetRequiredService<IOptionsMonitor<SanctuaryOptions>>()));
         await _commands.AddModulesAsync(typeof(BotDbContext).Assembly, services);
+    }
+
+    private static List<HelpLine> Help => new ConfigurationBuilder()
+        .AddJsonFile(Path.Combine(AppContext.BaseDirectory, "help.json"))
+        .Build().GetSection("Help").Get<List<HelpLine>>()!;
+
+    [Fact]
+    public void Help_explains_exactly_the_commands_that_exist()
+    {
+        var real = _commands.SlashCommands
+            .Select(c => "/" + (c.Module.SlashGroupName is { } group ? $"{group} " : "") + c.Name);
+
+        Assert.Equal(real.Order(), Help.Select(l => l.Command).Order());
+    }
+
+    [Fact]
+    public void Help_has_both_languages_for_every_command()
+    {
+        Assert.All(Help, l => Assert.False(string.IsNullOrWhiteSpace(l.Pl) || string.IsNullOrWhiteSpace(l.En), l.Command));
+    }
+
+    [Fact]
+    public void Lead_only_commands_are_explained_to_leads_only()
+    {
+        var leadOnly = _commands.SlashCommands
+            .Where(c => c.Module.Preconditions.OfType<RequireLeadAttribute>().Any())
+            .Select(c => $"/{c.Module.SlashGroupName} {c.Name}");
+
+        Assert.Equal(leadOnly.Order(), Help.Where(l => l.For == HelpFor.Lead).Select(l => l.Command).Order());
+    }
+
+    [Fact]
+    public void Whole_help_fits_in_one_discord_message()
+    {
+        var embeds = HelpText.Build(Help, lead: true, admin: true);
+
+        Assert.True(embeds.Sum(e => e.Length) <= 6000);
+        Assert.All(embeds, e => Assert.True(e.Description.Length <= 4096));
     }
 
     private SlashCommandInfo Command(string name) => _commands.SlashCommands.Single(c => c.Name == name);

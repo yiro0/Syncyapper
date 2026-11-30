@@ -121,7 +121,7 @@ public sealed class MemberService(
         var signedUp = await db.Signups.AnyAsync(s =>
             s.CharacterId == character.Id && s.Status != SignupStatus.Declined && s.Event.Status == EventStatus.Open);
         if (signedUp)
-            return Result<Character>.Fail($"**{character.FullName}** is signed up for an open event. Switch the character there or withdraw first.");
+            return Result<Character>.Fail($"**{character.FullName}** is signed up for an open event. Switch the character there or answer No first.");
 
         if (character.IsDefault) MakeDefault(character.Member, others[0]);
         character.IsRemoved = true;

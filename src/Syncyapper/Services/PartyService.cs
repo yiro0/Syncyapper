@@ -28,7 +28,7 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
 
         var signup = ev.Signups.FirstOrDefault(s => s.Member.DiscordUserId == userId);
         if (signup is null || signup.Status == SignupStatus.Declined || !signup.Member.IsRegistered)
-            return Result<AssignOutcome>.Fail("That user isn't signed up (or tentative) for this event.");
+            return Result<AssignOutcome>.Fail("That user isn't signed up for this event.");
 
         if (signup.PartyIndex == partyIndex && signup.SlotIndex == slotIndex)
             return Result<AssignOutcome>.Fail("They're already in that slot.");

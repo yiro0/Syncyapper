@@ -1,3 +1,4 @@
+using Discord;
 using Syncyapper.Data;
 using Syncyapper.Services;
 
@@ -15,23 +16,23 @@ public sealed class EventBoardTests : IDisposable
         {
             var user = (ulong)(100 + i);
             await _t.Members().RegisterAsync(TestDb.Guild, user, new ProfileInput($"Char{i}", "Cleric", 1000 + i, 500));
-            await _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, user, (i % 5) switch { 3 => SignupStatus.Tentative, 4 => SignupStatus.Declined, _ => SignupStatus.SignedUp });
+            await _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, user, i % 5 == 4 ? SignupStatus.Declined : SignupStatus.SignedUp);
             if (i < placed) await _t.Parties().AssignAsync(TestDb.Guild, ev.Id, Lead, user, i / 5 % 2, i % 5);
         }
         return (await _t.Parties().GetEventAsync(TestDb.Guild, ev.Id))!;
     }
 
     [Fact]
-    public async Task Post_shows_parties_unassigned_tentative_declined()
+    public async Task Post_shows_parties_unassigned_and_no()
     {
         var ev = await EventWith(people: 10, placed: 3);
         var embed = _t.Board().BuildEmbed(ev);
 
         var names = embed.Fields.Select(f => f.Name).ToList();
-        Assert.Equal(["P1 (3/5)", "P2 (0/5)", "Signed up – unassigned (3)", "Tentative – unassigned (2)", "Declined (2)"], names);
+        Assert.Equal(["P1 (3/5)", "P2 (0/5)", "Yes – unassigned (5)", "No (2)"], names);
         Assert.Contains("Char0", embed.Fields[0].Value);
         Assert.Contains("Tank", embed.Fields[0].Value);
-        Assert.Contains("6 signed up", embed.Footer!.Value.Text);
+        Assert.Contains("8 yes", embed.Footer!.Value.Text);
     }
 
     [Fact]
@@ -42,6 +43,49 @@ public sealed class EventBoardTests : IDisposable
 
         Assert.Contains("<#77>", _t.Board().BuildEmbed(with).Description);
         Assert.DoesNotContain("<#", _t.Board().BuildEmbed(without).Description);
+    }
+
+    [Fact]
+    public async Task Post_has_only_yes_and_no_buttons()
+    {
+        var buttons = Buttons(await EventWith(people: 0, placed: 0));
+
+        Assert.Equal([("Yes", ButtonStyle.Success, false), ("No", ButtonStyle.Danger, false)], buttons);
+    }
+
+    [Fact]
+    public async Task Buttons_are_disabled_when_sign_ups_are_closed()
+    {
+        var ev = await EventWith(people: 0, placed: 0);
+        await _t.EventsSvc().CloseAsync(TestDb.Guild, ev.Id, Lead);
+
+        Assert.All(Buttons(ev), b => Assert.True(b.Disabled));
+    }
+
+    private List<(string Label, ButtonStyle Style, bool Disabled)> Buttons(SanctuaryEvent ev) =>
+        _t.Board().BuildButtons(ev).Components.OfType<ActionRowComponent>().SelectMany(r => r.Components)
+            .OfType<ButtonComponent>().Select(b => (b.Label, b.Style, b.IsDisabled)).ToList();
+
+    [Fact]
+    public async Task Post_shows_the_class_icon_next_to_the_class_name()
+    {
+        await _t.Icons.LoadAsync(new FakeEmojiStore("cleric"));
+
+        var embed = _t.Board().BuildEmbed(await EventWith(people: 1, placed: 1));
+
+        Assert.Contains("<:cleric:1> Cleric", embed.Fields[0].Value);
+    }
+
+    [Fact]
+    public async Task Long_lists_are_cut_between_people_not_inside_an_icon()
+    {
+        await _t.Icons.LoadAsync(new FakeEmojiStore("cleric"));
+
+        var embed = _t.Board().BuildEmbed(await EventWith(people: 300, placed: 0));
+
+        var list = embed.Fields.Single(f => f.Name.StartsWith("Yes")).Value;
+        Assert.EndsWith("…", list);
+        Assert.All(list.Split('\n')[..^1], line => Assert.Matches(@"<:cleric:1> Cleric .* CP [0-9.,]+k$", line));
     }
 
     [Fact]

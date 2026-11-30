@@ -22,7 +22,7 @@ public sealed class CharacterTests : IDisposable
     private async Task<SanctuaryEvent> Event() =>
         (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "A", "<t:1795871220>", null, 9)).Value!;
 
-    private Task<Result<SanctuaryEvent>> Respond(SanctuaryEvent ev, SignupStatus? status, int? character = null) =>
+    private Task<Result<SanctuaryEvent>> Respond(SanctuaryEvent ev, SignupStatus status, int? character = null) =>
         _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, Alice, status, character);
 
     private async Task<string[]> Names() =>

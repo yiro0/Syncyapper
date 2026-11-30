@@ -20,10 +20,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory
 });
 
-builder.Configuration
-    .AddJsonFile("appsettings.Local.json", optional: true)
-    .AddUserSecrets<Program>(optional: true)
-    .AddEnvironmentVariables("SYNCY_");
+builder.Configuration.AddBotSources();
 
 builder.Services.AddSerilog(cfg => cfg.ReadFrom.Configuration(builder.Configuration));
 
@@ -42,6 +39,8 @@ builder.Services.AddScoped<EventBoard>();
 builder.Services.AddScoped<PartyService>();
 builder.Services.Configure<List<GameServer>>(builder.Configuration.GetSection("GameServers"));
 builder.Services.AddSingleton<GameServers>();
+builder.Services.AddSingleton<ClassIcons>();
+builder.Services.Configure<List<HelpLine>>(builder.Configuration.GetSection("Help"));
 
 var connectionString = builder.Configuration.GetConnectionString("Default");
 if (string.IsNullOrWhiteSpace(connectionString))

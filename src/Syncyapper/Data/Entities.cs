@@ -71,7 +71,6 @@ public sealed class SanctuaryEvent
 public enum SignupStatus
 {
     SignedUp,
-    Tentative,
     Declined
 }
 

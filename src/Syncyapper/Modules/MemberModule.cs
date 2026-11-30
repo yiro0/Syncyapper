@@ -8,7 +8,7 @@ namespace Syncyapper.Modules;
 
 [RequireContext(ContextType.Guild)]
 [RequireMember]
-public sealed class RegistrationModule(MemberService members) : InteractionModuleBase<SocketInteractionContext>
+public sealed class RegistrationModule(MemberService members, ClassIcons icons) : InteractionModuleBase<SocketInteractionContext>
 {
     private ulong GuildId => Context.Interaction.GuildId!.Value;
 
@@ -32,7 +32,7 @@ public sealed class RegistrationModule(MemberService members) : InteractionModul
             await RespondAsync(result.Error, ephemeral: true);
             return;
         }
-        await RespondAsync($"**{result.Value!.FullName}** is registered!", embed: MemberEmbeds.Profile(result.Value.Member, Context.User), ephemeral: true);
+        await RespondAsync($"**{result.Value!.FullName}** is registered!", embed: MemberEmbeds.Profile(result.Value.Member, Context.User, icons), ephemeral: true);
     }
 
     [SlashCommand("unregister", "Stop using the bot: leaves open events, no more sign ups or pings")]
@@ -49,7 +49,7 @@ public sealed class RegistrationModule(MemberService members) : InteractionModul
 [RequireContext(ContextType.Guild)]
 [RequireMember]
 [Group("member", "Your character profile")]
-public sealed class MemberModule(MemberService members, IServiceProvider services) : InteractionModuleBase<SocketInteractionContext>
+public sealed class MemberModule(MemberService members, ClassIcons icons, IServiceProvider services) : InteractionModuleBase<SocketInteractionContext>
 {
     private ulong GuildId => Context.Interaction.GuildId!.Value;
 
@@ -85,7 +85,7 @@ public sealed class MemberModule(MemberService members, IServiceProvider service
             await RespondAsync(result.Error, ephemeral: true);
             return;
         }
-        await RespondAsync("Profile updated.", embed: MemberEmbeds.Profile(result.Value!.Member, Context.User), ephemeral: true);
+        await RespondAsync("Profile updated.", embed: MemberEmbeds.Profile(result.Value!.Member, Context.User, icons), ephemeral: true);
     }
 
     [SlashCommand("remove", "Remove one of your characters")]
@@ -112,7 +112,7 @@ public sealed class MemberModule(MemberService members, IServiceProvider service
                 ephemeral: true, allowedMentions: AllowedMentions.None);
             return;
         }
-        await RespondAsync(embed: MemberEmbeds.Profile(member, user), ephemeral: true);
+        await RespondAsync(embed: MemberEmbeds.Profile(member, user, icons), ephemeral: true);
     }
 }
 
@@ -123,7 +123,7 @@ internal static class CpHelp
 
 internal static class MemberEmbeds
 {
-    public static Embed Profile(Member m, IUser user)
+    public static Embed Profile(Member m, IUser user, ClassIcons icons)
     {
         var embed = new EmbedBuilder()
             .WithAuthor(user)
@@ -132,7 +132,7 @@ internal static class MemberEmbeds
         {
             var updated = new DateTimeOffset(DateTime.SpecifyKind(c.UpdatedAtUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
             embed.AddField((c.IsDefault ? "⭐ " : "") + c.FullName,
-                $"{c.Class} · CP {CombatPower.Format(c.CombatPower)} · GS {c.GearScore:N0} · updated <t:{updated}:R>");
+                $"{icons.Label(c.Class)} · CP {CombatPower.Format(c.CombatPower)} · GS {c.GearScore:N0} · updated <t:{updated}:R>");
         }
         return embed.Build();
     }

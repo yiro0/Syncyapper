@@ -18,6 +18,7 @@ public sealed class TestDb : IDisposable
     public SanctuaryOptions Sanctuary { get; } = new()
     {
         Classes = ["Gladiator", "Cleric", "Chanter"],
+        ClassIcons = new() { ["Cleric"] = "cleric-icon.png" },
         Parties =
         [
             new PartyTemplate { Name = "P1", Slots = ["Tank", "DPS", "DPS", "DPS (Chanter)", "Cleric"] },
@@ -46,7 +47,10 @@ public sealed class TestDb : IDisposable
 
     public PartyService Parties() => new(Db, AuditLog(), Snap(Sanctuary));
 
-    public EventBoard Board() => new(new DiscordSocketClient(), Snap(Sanctuary), NullLogger<EventBoard>.Instance);
+    public ClassIcons Icons => _icons ??= new ClassIcons(new StaticMonitor<SanctuaryOptions>(Sanctuary), NullLogger<ClassIcons>.Instance);
+    private ClassIcons? _icons;
+
+    public EventBoard Board() => new(new DiscordSocketClient(), Icons, Snap(Sanctuary), NullLogger<EventBoard>.Instance);
 
     public EventService EventsSvc() => new(Db, AuditLog(), Clock, Snap(Events));
 
@@ -70,6 +74,8 @@ public sealed class TestDb : IDisposable
         public DateTimeOffset Now { get; set; } = now;
         public override DateTimeOffset GetUtcNow() => Now;
     }
+
+    public static IOptionsMonitor<T> Monitor<T>(T value) => new StaticMonitor<T>(value);
 
     public void Dispose()
     {

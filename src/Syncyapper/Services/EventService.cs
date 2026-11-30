@@ -70,8 +70,8 @@ public sealed class EventService(
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Sets the user's response. status = null withdraws (back to "no response").</summary>
-    public async Task<Result<SanctuaryEvent>> RespondAsync(ulong guildId, int eventId, ulong userId, SignupStatus? status, int? characterId = null)
+    /// <summary>Sets the user's answer. It stays until the other answer is given.</summary>
+    public async Task<Result<SanctuaryEvent>> RespondAsync(ulong guildId, int eventId, ulong userId, SignupStatus status, int? characterId = null)
     {
         var ev = await GetAsync(guildId, eventId);
         if (ev is null) return Result<SanctuaryEvent>.Fail("That event doesn't exist anymore.");
@@ -88,29 +88,23 @@ public sealed class EventService(
             return Result<SanctuaryEvent>.Fail("That isn't one of your characters. Pick one from the list.");
 
         var signup = ev.Signups.FirstOrDefault(s => s.MemberId == member.Id);
-        if (status is null)
+        if (signup is null)
         {
-            if (signup is null) return Result<SanctuaryEvent>.Fail("You haven't responded to this event.");
-            ev.Signups.Remove(signup);
-            db.Signups.Remove(signup);
-        }
-        else if (signup is null)
-        {
-            ev.Signups.Add(new Signup { Member = member, Character = picked ?? fallback, Status = status.Value, SignedAtUtc = clock.GetUtcNow().UtcDateTime });
+            ev.Signups.Add(new Signup { Member = member, Character = picked ?? fallback, Status = status, SignedAtUtc = clock.GetUtcNow().UtcDateTime });
         }
         else
         {
             var character = picked ?? (signup.Character.IsRemoved ? fallback : signup.Character);
-            if (signup.Status == status && signup.Character == character) return Result<SanctuaryEvent>.Fail($"You're already marked as {Label(status.Value)}.");
+            if (signup.Status == status && signup.Character == character) return Result<SanctuaryEvent>.Fail($"Your answer is already **{Label(status)}**.");
             if (character.Class != signup.Character.Class) { signup.PartyIndex = null; signup.SlotIndex = null; }
             signup.Character = character;
-            signup.Status = status.Value;
+            signup.Status = status;
             signup.SignedAtUtc = clock.GetUtcNow().UtcDateTime;
             if (status == SignupStatus.Declined) { signup.PartyIndex = null; signup.SlotIndex = null; }
         }
         await db.SaveChangesAsync();
 
-        await audit.BasicAsync(guildId, userId, status is null ? "withdraw" : $"signup-{status.Value.ToString().ToLowerInvariant()}", eventId: ev.Id);
+        await audit.BasicAsync(guildId, userId, $"signup-{status.ToString().ToLowerInvariant()}", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);
     }
 
@@ -181,9 +175,8 @@ public sealed class EventService(
 
     public static string Label(SignupStatus s) => s switch
     {
-        SignupStatus.SignedUp => "signed up",
-        SignupStatus.Tentative => "tentative",
-        SignupStatus.Declined => "declined",
+        SignupStatus.SignedUp => "Yes",
+        SignupStatus.Declined => "No",
         _ => s.ToString()
     };
 }

@@ -14,8 +14,11 @@ public sealed class SanctuaryOptions
     public List<string> Classes { get; set; } = [];
     public List<PartyTemplate> Parties { get; set; } = [];
 
-    /// <summary>Class name → icon file in assets/class-icons. Placeholder until icons are uploaded as emojis.</summary>
+    /// <summary>Class name → icon file in ClassIconFolder.</summary>
     public Dictionary<string, string> ClassIcons { get; set; } = [];
+
+    /// <summary>Folder with the icon files, relative to where the bot runs.</summary>
+    public string ClassIconFolder { get; set; } = "class-icons";
 }
 
 public sealed class EventOptions
@@ -66,6 +69,21 @@ public sealed class AuditLogOptions
 
     /// <summary>Only used to move data from the single-server version. Servers set theirs with /setup.</summary>
     public ulong ChannelId { get; set; }
+}
+
+public enum HelpFor
+{
+    Everyone,
+    Lead,
+    Admin
+}
+
+public sealed class HelpLine
+{
+    public string Command { get; set; } = "";
+    public HelpFor For { get; set; }
+    public string Pl { get; set; } = "";
+    public string En { get; set; } = "";
 }
 
 public sealed class GameServer

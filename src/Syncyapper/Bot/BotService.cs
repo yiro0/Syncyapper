@@ -6,6 +6,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Syncyapper.Modules;
+using Syncyapper.Services;
 
 namespace Syncyapper.Bot;
 
@@ -16,6 +17,7 @@ public sealed class BotService(
     IServiceProvider services,
     IOptions<BotOptions> options,
     IOptionsMonitor<SanctuaryOptions> sanctuary,
+    ClassIcons icons,
     ILogger<BotService> logger) : IHostedService
 {
     private readonly BotOptions _opt = options.Value;
@@ -54,6 +56,19 @@ public sealed class BotService(
     {
         logger.LogInformation("Logged in as {User}, serving {Count} server(s)", client.CurrentUser, client.Guilds.Count);
         foreach (var guild in client.Guilds) await RegisterCommands(guild);
+        _ = Task.Run(LoadIcons);
+    }
+
+    private async Task LoadIcons()
+    {
+        try
+        {
+            await icons.LoadAsync(new ApplicationEmojiStore(client));
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not load class icons");
+        }
     }
 
     private async Task RegisterCommands(SocketGuild guild)

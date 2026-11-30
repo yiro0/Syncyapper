@@ -7,7 +7,7 @@ using Syncyapper.Data;
 namespace Syncyapper.Services;
 
 /// <summary>
-/// Audit trail. Basic entries (register, sign up, withdraw) are kept when logging is Basic or Verbose.
+/// Audit trail. Basic entries (register, sign up) are kept when logging is Basic or Verbose.
 /// Verbose entries (profile edits, party moves, notifications) only when it is Verbose.
 /// Entries go to the DB, the app log and the server's log channel if one is set.
 /// </summary>

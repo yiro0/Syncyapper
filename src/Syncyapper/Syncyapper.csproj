@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="help.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\class-icons\*.png" Link="class-icons\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Update="appsettings.Local.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
