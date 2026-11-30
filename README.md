@@ -23,13 +23,13 @@ dotnet run --project src/Syncyapper
 
 The SQLite database (`syncyapper.db`) is created/migrated on start. Logs go to the console and `logs/`.
 
-5. In every server the bot is in, the server owner runs `/setup` and picks at least a Lead role and a Member role.
+5. In every server the bot is in, someone with Manage Server runs `/setup` and picks at least a Lead role and a Member role.
 
 One running bot serves all servers it is invited to. Each server has its own roles, channels, members, events and logs.
 
 ## Commands
 
-Server owner or Lead:
+Manage Server or Lead:
 
 - `/setup [lead_role] [member_role] [remove_role] [signup_channel] [log_channel] [logging]` - without options it shows the current settings. Roles are added one at a time, several are allowed.
 

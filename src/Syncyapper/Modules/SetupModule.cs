@@ -7,7 +7,7 @@ using Syncyapper.Services;
 namespace Syncyapper.Modules;
 
 [RequireContext(ContextType.Guild)]
-[RequireOwnerOrLead]
+[RequireManagerOrLead]
 public sealed class SetupModule(GuildSettingsService settings) : InteractionModuleBase<SocketInteractionContext>
 {
     [SlashCommand("setup", "Set up the bot for this server (no options = show current settings)")]
