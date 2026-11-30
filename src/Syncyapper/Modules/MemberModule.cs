@@ -12,9 +12,10 @@ public sealed class RegistrationModule(MemberService members) : InteractionModul
 {
     private ulong GuildId => Context.Interaction.GuildId!.Value;
 
-    [SlashCommand("register", "Register your character with the bot")]
+    [SlashCommand("register", "Register a character with the bot (use again to add another one)")]
     public async Task Register(
         [Summary("character", "Character name")] string character,
+        [Summary("server", "Game server: pick from the list or type its name or tag"), Autocomplete(typeof(GameServerAutocomplete))] string server,
         [Summary("class", "Your class")] CharacterClass @class,
         [Summary("cp", CpHelp.Text)] string combatPower,
         [Summary("gs", "Gear score, whole number e.g. 300")] int gearScore)
@@ -25,13 +26,13 @@ public sealed class RegistrationModule(MemberService members) : InteractionModul
             await RespondAsync(cp.Error, ephemeral: true);
             return;
         }
-        var result = await members.RegisterAsync(GuildId, Context.User.Id, new ProfileInput(character, @class.Name, cp.Value, gearScore));
+        var result = await members.RegisterAsync(GuildId, Context.User.Id, new ProfileInput(character, @class.Name, cp.Value, gearScore, server));
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
             return;
         }
-        await RespondAsync("You're registered!", embed: MemberEmbeds.Profile(result.Value!, Context.User), ephemeral: true);
+        await RespondAsync($"**{result.Value!.FullName}** is registered!", embed: MemberEmbeds.Profile(result.Value.Member, Context.User), ephemeral: true);
     }
 
     [SlashCommand("unregister", "Stop using the bot: leaves open events, no more sign ups or pings")]
@@ -52,12 +53,15 @@ public sealed class MemberModule(MemberService members, IServiceProvider service
 {
     private ulong GuildId => Context.Interaction.GuildId!.Value;
 
-    [SlashCommand("update", "Update your character details (only fill what changed)")]
+    [SlashCommand("update", "Update a character (only fill what changed)")]
     public async Task Update(
-        [Summary("character", "Character name")] string? character = null,
+        [Summary("character", "Which character (default: your default one)"), Autocomplete(typeof(OwnCharacterAutocomplete))] int? characterId = null,
+        [Summary("name", "New character name")] string? name = null,
+        [Summary("server", "Game server: pick from the list or type its name or tag"), Autocomplete(typeof(GameServerAutocomplete))] string? server = null,
         [Summary("class", "Your class")] CharacterClass? @class = null,
         [Summary("cp", CpHelp.Text)] string? combatPower = null,
-        [Summary("gs", "Gear score, whole number e.g. 300")] int? gearScore = null)
+        [Summary("gs", "Gear score, whole number e.g. 300")] int? gearScore = null,
+        [Summary("make_default", "Use this character when you sign up")] bool makeDefault = false)
     {
         int? cpValue = null;
         if (combatPower is not null)
@@ -70,13 +74,25 @@ public sealed class MemberModule(MemberService members, IServiceProvider service
             }
             cpValue = cp.Value;
         }
-        var result = await members.UpdateAsync(GuildId, Context.User.Id, new ProfileInput(character, @class?.Name, cpValue, gearScore));
+        var input = new ProfileInput(name, @class?.Name, cpValue, gearScore, server);
+        var result = makeDefault && input == new ProfileInput(null, null, null, null)
+            ? await members.SetDefaultAsync(GuildId, Context.User.Id, characterId)
+            : await members.UpdateAsync(GuildId, Context.User.Id, input, characterId);
+        if (result.Ok && makeDefault && !result.Value!.IsDefault)
+            result = await members.SetDefaultAsync(GuildId, Context.User.Id, characterId);
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
             return;
         }
-        await RespondAsync("Profile updated.", embed: MemberEmbeds.Profile(result.Value!, Context.User), ephemeral: true);
+        await RespondAsync("Profile updated.", embed: MemberEmbeds.Profile(result.Value!.Member, Context.User), ephemeral: true);
+    }
+
+    [SlashCommand("remove", "Remove one of your characters")]
+    public async Task Remove([Summary("character", "Which character"), Autocomplete(typeof(OwnCharacterAutocomplete))] int characterId)
+    {
+        var result = await members.RemoveCharacterAsync(GuildId, Context.User.Id, characterId);
+        await RespondAsync(result.Ok ? $"**{result.Value!.FullName}** was removed." : result.Error, ephemeral: true);
     }
 
     [SlashCommand("view", "Show a profile (yours by default; Leads can view anyone)")]
@@ -107,14 +123,17 @@ internal static class CpHelp
 
 internal static class MemberEmbeds
 {
-    public static Embed Profile(Member m, IUser user) => new EmbedBuilder()
-        .WithAuthor(user)
-        .WithTitle(m.CharacterName)
-        .AddField("Class", m.Class, inline: true)
-        .AddField("Combat power", CombatPower.Format(m.CombatPower), inline: true)
-        .AddField("Gear score", m.GearScore.ToString("N0"), inline: true)
-        .AddField("Status", m.IsRegistered ? "Registered" : "Unregistered", inline: true)
-        .WithFooter("Last updated")
-        .WithTimestamp(new DateTimeOffset(DateTime.SpecifyKind(m.UpdatedAtUtc, DateTimeKind.Utc)))
-        .Build();
+    public static Embed Profile(Member m, IUser user)
+    {
+        var embed = new EmbedBuilder()
+            .WithAuthor(user)
+            .WithTitle(m.IsRegistered ? "Characters" : "Characters (unregistered)");
+        foreach (var c in MemberService.Active(m))
+        {
+            var updated = new DateTimeOffset(DateTime.SpecifyKind(c.UpdatedAtUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
+            embed.AddField((c.IsDefault ? "⭐ " : "") + c.FullName,
+                $"{c.Class} · CP {CombatPower.Format(c.CombatPower)} · GS {c.GearScore:N0} · updated <t:{updated}:R>");
+        }
+        return embed.Build();
+    }
 }

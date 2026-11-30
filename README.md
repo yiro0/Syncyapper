@@ -35,10 +35,11 @@ Server administrator:
 
 Member:
 
-- `/register character class cp gs` – register your character (required before signing up)
-- `/member update` – change any of your details
+- `/register character server class cp gs` – register a character (required before signing up). Use it again to add more. `server` is searchable and also accepts the full name or 3-letter tag
+- `/member update [character] …` – change any detail of a character (your default one if not picked), `make_default` to use it when signing up
+- `/member remove character` – remove a character
 - `/member view [user]` – your profile (Leads can view anyone)
-- `/signup event [response]` – sign up / tentative / decline / withdraw (same as the buttons on the event post)
+- `/signup event [response] [character]` – sign up / tentative / decline / withdraw (same as the buttons on the event post). Uses your default character; with several the bot asks which one
 - `/unregister` – leave all open events; no sign ups or pings until you `/register` again
 
 Lead:
@@ -58,7 +59,8 @@ Lead:
 - `Sanctuary:Parties` – party layout. Each party has a name and a list of slots; add/remove parties or slots to change party size.
 - `Events:TimeZone` / `Events:DateTimeFormat` – only used when a Lead types plain text instead of a Discord timestamp code (default `UTC`, `yyyy-MM-dd HH:mm`). Posts always show Discord timestamps, so every viewer sees their own local time.
 - `Events:Sanctuaries` – sanctuary names offered in autocomplete; `Events:RestrictToKnownSanctuaries` to only allow those.
-- `Profile` – character name length and combat power / gear score ranges.
+- `GameServers` – game servers offered on `/register`. Names and tags must be unique.
+- `Profile` – characters per user (`MaxCharacters`), character name length and combat power / gear score ranges.
 - `AuditLog:Enabled` / `AuditLog:Verbose` - logging a new server starts with. Change it per server with `/setup logging`.
 
 ## Migrations

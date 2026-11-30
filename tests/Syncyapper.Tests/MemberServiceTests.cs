@@ -15,8 +15,8 @@ public sealed class MemberServiceTests : IDisposable
         var r = await _t.Members().RegisterAsync(TestDb.Guild, User, new ProfileInput("  Yiro ", "cleric", 1200, 500));
 
         Assert.True(r.Ok, r.Error);
-        var m = await _t.Db.Members.SingleAsync();
-        Assert.Equal(("Yiro", "Cleric", 1200, 500, true), (m.CharacterName, m.Class, m.CombatPower, m.GearScore, m.IsRegistered));
+        var c = await _t.Db.Characters.Include(x => x.Member).SingleAsync();
+        Assert.Equal(("Yiro", "Cleric", 1200, 500, true, true), (c.Name, c.Class, c.CombatPower, c.GearScore, c.IsDefault, c.Member.IsRegistered));
         Assert.Contains(_t.Db.AuditEntries, a => a.Action == "register" && a.ActorUserId == User);
     }
 
@@ -35,7 +35,7 @@ public sealed class MemberServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Register_twice_fails()
+    public async Task Registering_the_same_character_twice_fails()
     {
         var svc = _t.Members();
         await svc.RegisterAsync(TestDb.Guild, User, new ProfileInput("Yiro", "Cleric", 1, 1));
@@ -52,7 +52,7 @@ public sealed class MemberServiceTests : IDisposable
         var r = await svc.UpdateAsync(TestDb.Guild, User, new ProfileInput(null, null, 1500, null));
 
         Assert.True(r.Ok, r.Error);
-        Assert.Equal(("Yiro", "Cleric", 1500, 400), (r.Value!.CharacterName, r.Value.Class, r.Value.CombatPower, r.Value.GearScore));
+        Assert.Equal(("Yiro", "Cleric", 1500, 400), (r.Value!.Name, r.Value.Class, r.Value.CombatPower, r.Value.GearScore));
     }
 
     [Fact]
@@ -68,12 +68,13 @@ public sealed class MemberServiceTests : IDisposable
         var svc = _t.Members();
         await svc.RegisterAsync(TestDb.Guild, User, new ProfileInput("Yiro", "Cleric", 1, 1));
         var member = await _t.Db.Members.SingleAsync();
+        var character = member.Characters.Single();
         var open = new SanctuaryEvent { Sanctuary = "A", Status = EventStatus.Open };
         var closed = new SanctuaryEvent { Sanctuary = "B", Status = EventStatus.Closed };
         _t.Db.Events.AddRange(open, closed);
         _t.Db.Signups.AddRange(
-            new Signup { Event = open, Member = member, Status = SignupStatus.SignedUp },
-            new Signup { Event = closed, Member = member, Status = SignupStatus.SignedUp });
+            new Signup { Event = open, Member = member, Character = character, Status = SignupStatus.SignedUp },
+            new Signup { Event = closed, Member = member, Character = character, Status = SignupStatus.SignedUp });
         await _t.Db.SaveChangesAsync();
 
         var r = await svc.UnregisterAsync(TestDb.Guild, User);

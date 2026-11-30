@@ -25,6 +25,7 @@ public sealed class TestDb : IDisposable
         ]
     };
     public ProfileOptions Profile { get; } = new() { CharacterNameMaxLength = 10, CombatPowerMax = 5000, GearScoreMax = 900 };
+    public List<GameServer> Servers { get; } = [];
     public AuditLogOptions Audit { get; } = new() { Enabled = true, Verbose = true };
 
     public TestDb()
@@ -38,7 +39,7 @@ public sealed class TestDb : IDisposable
 
     public GuildSettingsService Settings() => new(Db, AuditLog(), Snap(Audit));
 
-    public MemberService Members() => new(Db, AuditLog(), Snap(Sanctuary), Snap(Profile));
+    public MemberService Members() => new(Db, AuditLog(), new GameServers(new StaticMonitor<List<GameServer>>(Servers)), Snap(Sanctuary), Snap(Profile));
 
     public EventOptions Events { get; } = new() { TimeZone = "Europe/Warsaw", DateTimeFormat = "yyyy-MM-dd HH:mm" };
     public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
@@ -55,6 +56,13 @@ public sealed class TestDb : IDisposable
     {
         public T Value => value;
         public T Get(string? name) => value;
+    }
+
+    private sealed class StaticMonitor<T>(T value) : IOptionsMonitor<T>
+    {
+        public T CurrentValue => value;
+        public T Get(string? name) => value;
+        public IDisposable? OnChange(Action<T, string?> listener) => null;
     }
 
     public sealed class FixedClock(DateTimeOffset now) : TimeProvider

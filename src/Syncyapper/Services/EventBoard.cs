@@ -128,11 +128,11 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
 
     private static string Line(Signup s, bool detailed)
     {
-        var m = s.Member;
+        var c = s.Character;
         var tentative = s.Status == SignupStatus.Tentative ? " *(tentative)*" : "";
         return detailed
-            ? $"<@{m.DiscordUserId}> {m.CharacterName} · {m.Class} · CP {CombatPower.Format(m.CombatPower)}{tentative}"
-            : $"{m.CharacterName} ({m.Class}){tentative}";
+            ? $"<@{s.Member.DiscordUserId}> {c.FullName} · {c.Class} · CP {CombatPower.Format(c.CombatPower)}{tentative}"
+            : $"{c.FullName} ({c.Class}){tentative}";
     }
 
     private static List<Signup> Registered(SanctuaryEvent ev) => ev.Signups.Where(s => s.Member.IsRegistered).ToList();

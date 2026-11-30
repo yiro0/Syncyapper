@@ -146,8 +146,11 @@ public sealed class MultiServerTests : IDisposable
         var audit = new AuditLogOptions { ChannelId = 77 };
         await LegacyImport.RunAsync(db, bot, audit);
 
-        var signup = await db.Signups.Include(s => s.Member).Include(s => s.Event).SingleAsync();
-        Assert.Equal((TestDb.Guild, TestDb.Guild, "Yerho", 0), (signup.Member.GuildId, signup.Event.GuildId, signup.Member.CharacterName, signup.SlotIndex));
+        var signup = await db.Signups.Include(s => s.Member).Include(s => s.Character).Include(s => s.Event).SingleAsync();
+        Assert.Equal((TestDb.Guild, TestDb.Guild, "Yerho", 0), (signup.Member.GuildId, signup.Event.GuildId, signup.Character.Name, signup.SlotIndex));
+        var c = await db.Characters.SingleAsync();
+        Assert.Equal((1, "Templar", 209100, 300, true, (string?)null), (c.MemberId, c.Class, c.CombatPower, c.GearScore, c.IsDefault, c.ServerTag));
+        Assert.Equal(new DateTime(2026, 11, 28), c.UpdatedAtUtc);
         var settings = await db.GuildSettings.Include(g => g.Roles).SingleAsync();
         Assert.Equal((77ul, 2), (settings.LogChannelId, settings.Roles.Count));
 

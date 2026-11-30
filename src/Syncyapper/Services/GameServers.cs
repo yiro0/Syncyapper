@@ -20,7 +20,4 @@ public sealed class GameServers(IOptionsMonitor<List<GameServer>> servers)
             ? All
             : All.Where(s => s.Name.Contains(typed.Trim(), StringComparison.OrdinalIgnoreCase)
                           || s.Tag.StartsWith(typed.Trim(), StringComparison.OrdinalIgnoreCase));
-
-    public static string FullName(string character, GameServer? server) =>
-        server is null ? character : $"{character} [{server.Tag}]";
 }

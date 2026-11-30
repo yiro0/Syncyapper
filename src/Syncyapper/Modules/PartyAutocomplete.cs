@@ -48,8 +48,8 @@ public sealed class PartySlotAutocomplete : AutocompleteHandler
         var choices = parties.Layout[partyIndex].Slots
             .Select((slot, i) =>
             {
-                var holder = ev?.Signups.FirstOrDefault(s => s.PartyIndex == partyIndex && s.SlotIndex == i)?.Member;
-                return (Name: $"{i + 1}. {slot} — {(holder is null ? "empty" : $"{holder.CharacterName} ({holder.Class})")}", i);
+                var holder = ev?.Signups.FirstOrDefault(s => s.PartyIndex == partyIndex && s.SlotIndex == i)?.Character;
+                return (Name: $"{i + 1}. {slot} — {(holder is null ? "empty" : $"{holder.FullName} ({holder.Class})")}", i);
             })
             .Where(c => c.Name.Contains(typed, StringComparison.OrdinalIgnoreCase))
             .Take(DiscordMaxChoices)

@@ -17,6 +17,7 @@ public sealed class EventService(
     public Task<SanctuaryEvent?> GetAsync(ulong guildId, int eventId) =>
         db.Events
             .Include(e => e.Signups).ThenInclude(s => s.Member)
+            .Include(e => e.Signups).ThenInclude(s => s.Character)
             .FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
 
     public Task<List<SanctuaryEvent>> ListOpenAsync(ulong guildId) =>
@@ -70,15 +71,21 @@ public sealed class EventService(
     }
 
     /// <summary>Sets the user's response. status = null withdraws (back to "no response").</summary>
-    public async Task<Result<SanctuaryEvent>> RespondAsync(ulong guildId, int eventId, ulong userId, SignupStatus? status)
+    public async Task<Result<SanctuaryEvent>> RespondAsync(ulong guildId, int eventId, ulong userId, SignupStatus? status, int? characterId = null)
     {
         var ev = await GetAsync(guildId, eventId);
         if (ev is null) return Result<SanctuaryEvent>.Fail("That event doesn't exist anymore.");
         if (ev.Status != EventStatus.Open) return Result<SanctuaryEvent>.Fail("Sign ups for this event are closed.");
 
-        var member = await db.Members.FirstOrDefaultAsync(m => m.GuildId == guildId && m.DiscordUserId == userId);
+        var member = await db.Members.Include(m => m.Characters).FirstOrDefaultAsync(m => m.GuildId == guildId && m.DiscordUserId == userId);
         if (member is not { IsRegistered: true })
             return Result<SanctuaryEvent>.Fail("You need to `/register` before signing up.");
+
+        var characters = MemberService.Active(member);
+        var fallback = characters.FirstOrDefault(c => c.IsDefault);
+        var picked = characterId is { } id ? characters.FirstOrDefault(c => c.Id == id) : null;
+        if (fallback is null || (characterId is not null && picked is null))
+            return Result<SanctuaryEvent>.Fail("That isn't one of your characters. Pick one from the list.");
 
         var signup = ev.Signups.FirstOrDefault(s => s.MemberId == member.Id);
         if (status is null)
@@ -89,11 +96,14 @@ public sealed class EventService(
         }
         else if (signup is null)
         {
-            ev.Signups.Add(new Signup { Member = member, Status = status.Value, SignedAtUtc = clock.GetUtcNow().UtcDateTime });
+            ev.Signups.Add(new Signup { Member = member, Character = picked ?? fallback, Status = status.Value, SignedAtUtc = clock.GetUtcNow().UtcDateTime });
         }
         else
         {
-            if (signup.Status == status) return Result<SanctuaryEvent>.Fail($"You're already marked as {Label(status.Value)}.");
+            var character = picked ?? (signup.Character.IsRemoved ? fallback : signup.Character);
+            if (signup.Status == status && signup.Character == character) return Result<SanctuaryEvent>.Fail($"You're already marked as {Label(status.Value)}.");
+            if (character.Class != signup.Character.Class) { signup.PartyIndex = null; signup.SlotIndex = null; }
+            signup.Character = character;
             signup.Status = status.Value;
             signup.SignedAtUtc = clock.GetUtcNow().UtcDateTime;
             if (status == SignupStatus.Declined) { signup.PartyIndex = null; signup.SlotIndex = null; }
@@ -102,6 +112,16 @@ public sealed class EventService(
 
         await audit.BasicAsync(guildId, userId, status is null ? "withdraw" : $"signup-{status.Value.ToString().ToLowerInvariant()}", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    /// <summary>Changes which character a signed-up user brings, keeping their answer.</summary>
+    public async Task<Result<SanctuaryEvent>> SwitchCharacterAsync(ulong guildId, int eventId, ulong userId, int characterId)
+    {
+        var ev = await GetAsync(guildId, eventId);
+        var signup = ev?.Signups.FirstOrDefault(s => s.Member.DiscordUserId == userId);
+        return signup is null or { Status: SignupStatus.Declined }
+            ? Result<SanctuaryEvent>.Fail("You're not signed up for this event.")
+            : await RespondAsync(guildId, eventId, userId, signup.Status, characterId);
     }
 
     public Task<Result<SanctuaryEvent>> CloseAsync(ulong guildId, int eventId, ulong leadId) => SetStatusAsync(guildId, eventId, leadId, EventStatus.Closed);

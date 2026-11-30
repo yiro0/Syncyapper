@@ -5,6 +5,7 @@ namespace Syncyapper.Data;
 public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbContext(options)
 {
     public DbSet<Member> Members => Set<Member>();
+    public DbSet<Character> Characters => Set<Character>();
     public DbSet<SanctuaryEvent> Events => Set<SanctuaryEvent>();
     public DbSet<Signup> Signups => Set<Signup>();
     public DbSet<GuildSettings> GuildSettings => Set<GuildSettings>();
@@ -15,6 +16,11 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
         b.Entity<Member>(e =>
         {
             e.HasIndex(m => new { m.GuildId, m.DiscordUserId }).IsUnique();
+        });
+
+        b.Entity<Character>(e =>
+        {
+            e.HasOne(c => c.Member).WithMany(m => m.Characters).HasForeignKey(c => c.MemberId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<SanctuaryEvent>(e =>
@@ -30,6 +36,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
             e.Property(s => s.Status).HasConversion<string>();
             e.HasOne(s => s.Event).WithMany(x => x.Signups).HasForeignKey(s => s.EventId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(s => s.Member).WithMany(m => m.Signups).HasForeignKey(s => s.MemberId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(s => s.Character).WithMany().HasForeignKey(s => s.CharacterId).OnDelete(DeleteBehavior.Restrict);
         });
 
         b.Entity<GuildSettings>(e =>

@@ -52,6 +52,48 @@ namespace Syncyapper.Data.Migrations
                     b.ToTable("AuditEntries");
                 });
 
+            modelBuilder.Entity("Syncyapper.Data.Character", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Class")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CombatPower")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("GearScore")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsRemoved")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MemberId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ServerTag")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MemberId");
+
+                    b.ToTable("Characters");
+                });
+
             modelBuilder.Entity("Syncyapper.Data.GuildRole", b =>
                 {
                     b.Property<ulong>("GuildId")
@@ -97,21 +139,7 @@ namespace Syncyapper.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("CharacterName")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<string>("Class")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("CombatPower")
-                        .HasColumnType("INTEGER");
-
                     b.Property<ulong>("DiscordUserId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("GearScore")
                         .HasColumnType("INTEGER");
 
                     b.Property<ulong>("GuildId")
@@ -185,6 +213,9 @@ namespace Syncyapper.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("CharacterId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("EventId")
                         .HasColumnType("INTEGER");
 
@@ -206,12 +237,25 @@ namespace Syncyapper.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CharacterId");
+
                     b.HasIndex("MemberId");
 
                     b.HasIndex("EventId", "MemberId")
                         .IsUnique();
 
                     b.ToTable("Signups");
+                });
+
+            modelBuilder.Entity("Syncyapper.Data.Character", b =>
+                {
+                    b.HasOne("Syncyapper.Data.Member", "Member")
+                        .WithMany("Characters")
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Member");
                 });
 
             modelBuilder.Entity("Syncyapper.Data.GuildRole", b =>
@@ -225,6 +269,12 @@ namespace Syncyapper.Data.Migrations
 
             modelBuilder.Entity("Syncyapper.Data.Signup", b =>
                 {
+                    b.HasOne("Syncyapper.Data.Character", "Character")
+                        .WithMany()
+                        .HasForeignKey("CharacterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("Syncyapper.Data.SanctuaryEvent", "Event")
                         .WithMany("Signups")
                         .HasForeignKey("EventId")
@@ -236,6 +286,8 @@ namespace Syncyapper.Data.Migrations
                         .HasForeignKey("MemberId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Character");
 
                     b.Navigation("Event");
 
@@ -249,6 +301,8 @@ namespace Syncyapper.Data.Migrations
 
             modelBuilder.Entity("Syncyapper.Data.Member", b =>
                 {
+                    b.Navigation("Characters");
+
                     b.Navigation("Signups");
                 });
 

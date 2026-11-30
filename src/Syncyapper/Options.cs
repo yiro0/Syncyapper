@@ -37,6 +37,9 @@ public sealed class EventOptions
 
 public sealed class ProfileOptions
 {
+    /// <summary>How many characters one user can have in a server.</summary>
+    public int MaxCharacters { get; set; } = 6;
+
     public int CharacterNameMaxLength { get; set; } = 32;
     public int CombatPowerMin { get; set; } = 0;
     public int CombatPowerMax { get; set; } = 10_000_000;

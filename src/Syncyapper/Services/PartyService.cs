@@ -12,7 +12,7 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
     public IReadOnlyList<PartyTemplate> Layout => sanctuary.Value.Parties;
 
     public Task<SanctuaryEvent?> GetEventAsync(ulong guildId, int eventId) =>
-        db.Events.Include(e => e.Signups).ThenInclude(s => s.Member).FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
+        db.Events.Include(e => e.Signups).ThenInclude(s => s.Member).Include(e => e.Signups).ThenInclude(s => s.Character).FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
 
     public async Task<Result<AssignOutcome>> AssignAsync(ulong guildId, int eventId, ulong leadId, ulong userId, int partyIndex, int slotIndex)
     {
@@ -46,7 +46,7 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
         await db.SaveChangesAsync();
 
         await audit.VerboseAsync(guildId, leadId, "party-assign", userId, ev.Id,
-            $"{from} → {SlotName(partyIndex, slotIndex)}" + (occupant is null ? "" : $"; {occupant.Member.CharacterName} → {SlotName(occupant.PartyIndex, occupant.SlotIndex)}"));
+            $"{from} → {SlotName(partyIndex, slotIndex)}" + (occupant is null ? "" : $"; {occupant.Character.FullName} → {SlotName(occupant.PartyIndex, occupant.SlotIndex)}"));
         return Result<AssignOutcome>.Success(new AssignOutcome(ev, signup, occupant?.Member));
     }
 
