@@ -92,11 +92,15 @@ public sealed class EventService(
         {
             var character = picked ?? (signup.Character.IsRemoved ? fallback : signup.Character);
             if (signup.Status == status && signup.Character == character) return AlreadyAnswered(status);
-            if (character.Class != signup.Character.Class) { signup.PartyIndex = null; signup.SlotIndex = null; }
+            if (signup.PartyIndex is not null && (character.Class != signup.Character.Class || status == SignupStatus.Declined))
+            {
+                signup.PartyIndex = null;
+                signup.SlotIndex = null;
+                ev.PartiesChangedAtUtc = clock.GetUtcNow().UtcDateTime;
+            }
             signup.Character = character;
             signup.Status = status;
             signup.SignedAtUtc = clock.GetUtcNow().UtcDateTime;
-            if (status == SignupStatus.Declined) { signup.PartyIndex = null; signup.SlotIndex = null; }
         }
         await db.SaveChangesAsync();
 
@@ -138,6 +142,23 @@ public sealed class EventService(
         return signup is null or { Status: SignupStatus.Declined }
             ? Result<SanctuaryEvent>.Fail("You're not signed up for this event.")
             : await RespondAsync(guildId, eventId, userId, signup.Status, characterId);
+    }
+
+    /// <summary>Makes the user the event's Lead, so Lead pings go to them.</summary>
+    public async Task<Result<SanctuaryEvent>> TakeOverAsync(ulong guildId, int eventId, ulong leadId)
+    {
+        var ev = await GetAsync(guildId, eventId);
+        if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
+        if (ev.Status == EventStatus.Cancelled) return Result<SanctuaryEvent>.Fail("That event is cancelled.");
+        if (ev.LeadUserId == leadId) return Result<SanctuaryEvent>.Fail("You already lead this event.");
+
+        var before = ev.LeadUserId;
+        ev.TakenOverByUserId = leadId;
+        ev.LeadPings = 0;
+        ev.LeadPingedAtUtc = clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync();
+        await audit.BasicAsync(guildId, leadId, "event-takeover", targetId: before, eventId: ev.Id);
+        return Result<SanctuaryEvent>.Success(ev);
     }
 
     public Task<Result<SanctuaryEvent>> CloseAsync(ulong guildId, int eventId, ulong leadId) => SetStatusAsync(guildId, eventId, leadId, EventStatus.Closed);

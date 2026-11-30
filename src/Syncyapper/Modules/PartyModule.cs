@@ -63,6 +63,20 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
         await Done(result.Value!, "All parties cleared.");
     }
 
+    [SlashCommand("settle", "Mark parties as final: everyone in a party is told their spot")]
+    public async Task Settle(
+        [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
+        [Summary("settled", "False = keep arranging")] bool settled = true)
+    {
+        var result = await parties.SettleAsync(GuildId, eventId, Context.User.Id, settled);
+        if (!result.Ok)
+        {
+            await RespondAsync(result.Error, ephemeral: true);
+            return;
+        }
+        await Done(result.Value!, settled ? "Parties settled. People will be told their spot shortly." : "Parties are open for changes again.");
+    }
+
     [SlashCommand("view", "Show parties for an event")]
     public async Task View(
         [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,

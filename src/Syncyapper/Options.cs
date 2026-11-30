@@ -53,6 +53,40 @@ public sealed class ProfileOptions
     public int GearScoreMax { get; set; } = 100_000;
 }
 
+public sealed class ReminderOptions
+{
+    /// <summary>Reminders used by the Default preset.</summary>
+    public string Default { get; set; } = "yes 3d channel; yes 1d channel; noreaction 1d every 2d channel; going 10m dm unless-voice";
+
+    public int CheckSeconds { get; set; } = 30;
+
+    /// <summary>A reminder later than this (bot was off) is skipped.</summary>
+    public int GraceMinutes { get; set; } = 15;
+
+    /// <summary>Channel reminders are skipped while an event is newer than this.</summary>
+    public int MinEventAgeMinutes { get; set; } = 60;
+
+    public int MaxRules { get; set; } = 10;
+    public int MinRepeatHours { get; set; } = 12;
+
+    /// <summary>After settling, how long parties must stay unchanged before people are told about moves.</summary>
+    public int PartyQuietMinutes { get; set; } = 2;
+
+    /// <summary>How long after a Yes the Lead is asked to place people.</summary>
+    public int LeadPingAfterMinutes { get; set; } = 60;
+    public int LeadPingRepeatMinutes { get; set; } = 1440;
+
+    /// <summary>Used instead of LeadPingRepeatMinutes during the last day.</summary>
+    public int LeadPingRepeatLastDayMinutes { get; set; } = 180;
+
+    /// <summary>How many times the event's Lead is asked before all Leads are.</summary>
+    public int EventLeadPings { get; set; } = 2;
+    public int LeadRolePings { get; set; } = 2;
+
+    public int ManualPingCooldownMinutes { get; set; } = 5;
+    public int ManualPingMaxLength { get; set; } = 300;
+}
+
 public sealed class PartyTemplate
 {
     public string Name { get; set; } = "";

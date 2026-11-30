@@ -26,6 +26,7 @@ public sealed class CommandTests : IAsyncLifetime
             .AddDbContext<BotDbContext>(o => o.UseSqlite("Data Source=:memory:"))
             .AddScoped<AuditLog>().AddScoped<GuildSettingsService>().AddScoped<MemberService>()
             .AddScoped<EventService>().AddScoped<EventBoard>().AddScoped<PartyService>()
+            .AddScoped<ReminderService>().AddScoped<ReminderSettingsService>().AddSingleton<INotifier, FakeNotifier>()
             .AddSingleton<GameServers>().AddSingleton<ClassIcons>()
             .Configure<List<HelpLine>>(o => o.AddRange(Help))
             .Configure<SanctuaryOptions>(o => o.Classes = ["Cleric"])
@@ -43,7 +44,7 @@ public sealed class CommandTests : IAsyncLifetime
     public void Help_explains_exactly_the_commands_that_exist()
     {
         var real = _commands.SlashCommands
-            .Select(c => "/" + (c.Module.SlashGroupName is { } group ? $"{group} " : "") + c.Name);
+            .Select(FullName);
 
         Assert.Equal(real.Order(), Help.Select(l => l.Command).Order());
     }
@@ -59,7 +60,7 @@ public sealed class CommandTests : IAsyncLifetime
     {
         var leadOnly = _commands.SlashCommands
             .Where(c => c.Module.Preconditions.OfType<RequireLeadAttribute>().Any())
-            .Select(c => $"/{c.Module.SlashGroupName} {c.Name}");
+            .Select(FullName);
 
         Assert.Equal(leadOnly.Order(), Help.Where(l => l.For == HelpFor.Lead).Select(l => l.Command).Order());
     }
@@ -72,6 +73,8 @@ public sealed class CommandTests : IAsyncLifetime
         Assert.True(embeds.Sum(e => e.Length) <= 6000);
         Assert.All(embeds, e => Assert.True(e.Description.Length <= 4096));
     }
+
+    private static string FullName(SlashCommandInfo c) => "/" + (c.Module.SlashGroupName is { } group ? $"{group} " : "") + c.Name;
 
     private SlashCommandInfo Command(string name) => _commands.SlashCommands.Single(c => c.Name == name);
 

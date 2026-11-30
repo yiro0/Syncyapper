@@ -79,6 +79,18 @@
       "En": "Cancels an event."
     },
     {
+      "Command": "/event ping",
+      "For": "Lead",
+      "Pl": "Pinguje wybraną grupę osób.",
+      "En": "Pings a chosen group of people."
+    },
+    {
+      "Command": "/event takeover",
+      "For": "Lead",
+      "Pl": "Przejmuje prowadzenie eventu.",
+      "En": "Makes you the Lead of an event."
+    },
+    {
       "Command": "/party assign",
       "For": "Lead",
       "Pl": "Przydziela osobę do miejsca w party (zajęte miejsce = zamiana).",
@@ -97,10 +109,22 @@
       "En": "Clears all parties."
     },
     {
+      "Command": "/party settle",
+      "For": "Lead",
+      "Pl": "Zatwierdza party i powiadamia graczy o miejscach.",
+      "En": "Finalizes parties and tells people their spots."
+    },
+    {
       "Command": "/party view",
       "For": "Lead",
       "Pl": "Pokazuje party.",
       "En": "Shows the parties."
+    },
+    {
+      "Command": "/reminders",
+      "For": "Lead",
+      "Pl": "Pokazuje lub zmienia automatyczne przypomnienia.",
+      "En": "Shows or changes automatic reminders."
     },
     {
       "Command": "/setup",

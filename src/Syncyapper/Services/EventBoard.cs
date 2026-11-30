@@ -36,7 +36,8 @@ public sealed class EventBoard(DiscordSocketClient client, ClassIcons icons, IOp
             AddListField(eb, "No", Registered(ev).Where(s => s.Status == SignupStatus.Declined), detailed: false);
 
             var counts = Registered(ev).GroupBy(s => s.Status).ToDictionary(g => g.Key, g => g.Count());
-            eb.WithFooter($"Event #{ev.Id} • {counts.GetValueOrDefault(SignupStatus.SignedUp)} yes • {counts.GetValueOrDefault(SignupStatus.Declined)} no");
+            eb.WithFooter($"Event #{ev.Id} • {counts.GetValueOrDefault(SignupStatus.SignedUp)} yes • {counts.GetValueOrDefault(SignupStatus.Declined)} no"
+                        + (ev.SettledAtUtc is null ? "" : " • parties settled"));
 
             if (eb.Length <= DiscordEmbedMax || !detailed) return Fit(eb).Build();
         }

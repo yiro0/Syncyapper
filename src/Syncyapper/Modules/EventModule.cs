@@ -9,7 +9,7 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [RequireLead]
 [Group("event", "Manage sanctuary events")]
-public sealed class EventModule(EventService events, EventBoard board, GuildSettingsService settings)
+public sealed class EventModule(EventService events, EventBoard board, GuildSettingsService settings, ReminderService reminders, INotifier notifier)
     : InteractionModuleBase<SocketInteractionContext>
 {
     private ulong GuildId => Context.Interaction.GuildId!.Value;
@@ -76,6 +76,38 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
     [SlashCommand("reopen", "Reopen sign ups for a closed event")]
     public Task Reopen([Summary("event", "Event number")] int eventId) =>
         Apply(events.ReopenAsync(GuildId, eventId, Context.User.Id), "reopened");
+
+    [SlashCommand("ping", "Ping a group of people about an event")]
+    public async Task Ping(
+        [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
+        [Summary("who", "Who to ping")] PingWho who,
+        [Summary("message", "Optional text")] string? message = null)
+    {
+        await DeferAsync(ephemeral: true);
+        var result = await reminders.PingAsync(GuildId, eventId, Context.User.Id, who, message);
+        await FollowupAsync(result.Ok ? $"Pinged {result.Value} people." : result.Error, ephemeral: true);
+    }
+
+    [SlashCommand("takeover", "Become the Lead of an event")]
+    public Task TakeOver([Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId) => TakeOverAsync(eventId);
+
+    [ComponentInteraction(ReminderService.TakeOverButton + ":*", ignoreGroupNames: true)]
+    public Task TakeOverButton(int eventId) => TakeOverAsync(eventId);
+
+    private async Task TakeOverAsync(int eventId)
+    {
+        await DeferAsync(ephemeral: true);
+        var before = (await events.GetAsync(GuildId, eventId))?.LeadUserId;
+        var result = await events.TakeOverAsync(GuildId, eventId, Context.User.Id);
+        if (!result.Ok)
+        {
+            await FollowupAsync(result.Error, ephemeral: true);
+            return;
+        }
+        if (before is { } previous)
+            await notifier.DmAsync(previous, $"{Context.User.Mention} took over **{result.Value!.Sanctuary}** {EventBoard.Jump(result.Value)}.");
+        await FollowupAsync($"You now lead {EventBoard.Jump(result.Value!)}. Party reminders will come to you.", ephemeral: true);
+    }
 
     private async Task Apply(Task<Result<SanctuaryEvent>> action, string verb)
     {

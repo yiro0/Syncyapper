@@ -35,6 +35,9 @@ public sealed class GuildSettings
 
     public LogLevelSetting Logging { get; set; }
 
+    public ReminderPreset Reminders { get; set; }
+    public string? CustomReminders { get; set; }
+
     public List<GuildRole> Roles { get; set; } = [];
 }
 

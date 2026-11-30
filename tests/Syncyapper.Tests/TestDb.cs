@@ -45,7 +45,14 @@ public sealed class TestDb : IDisposable
     public EventOptions Events { get; } = new() { TimeZone = "Europe/Warsaw", DateTimeFormat = "yyyy-MM-dd HH:mm" };
     public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
 
-    public PartyService Parties() => new(Db, AuditLog(), Snap(Sanctuary));
+    public PartyService Parties() => new(Db, AuditLog(), Clock, Snap(Sanctuary));
+
+    public ReminderOptions Reminder { get; } = new();
+
+    public ReminderService Reminders(INotifier notifier) =>
+        new(Db, AuditLog(), notifier, Clock, Snap(Sanctuary), Snap(Reminder), NullLogger<ReminderService>.Instance);
+
+    public ReminderSettingsService ReminderSettings() => new(Db, AuditLog(), Snap(Reminder), Snap(Audit));
 
     public ClassIcons Icons => _icons ??= new ClassIcons(new StaticMonitor<SanctuaryOptions>(Sanctuary), NullLogger<ClassIcons>.Instance);
     private ClassIcons? _icons;

@@ -49,15 +49,20 @@ builder.Services.AddDbContext<BotDbContext>(o => o.UseSqlite(connectionString));
 
 builder.Services.AddSingleton(new DiscordSocketClient(new DiscordSocketConfig
 {
-    GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMembers,
-    AlwaysDownloadUsers = false,
+    GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMembers | GatewayIntents.GuildVoiceStates,
+    AlwaysDownloadUsers = true,
     LogLevel = LogSeverity.Info
 }));
 builder.Services.AddSingleton(sp => new InteractionService(
     sp.GetRequiredService<DiscordSocketClient>(),
     new InteractionServiceConfig { UseCompiledLambda = true, LogLevel = LogSeverity.Info }));
 
+builder.Services.Configure<ReminderOptions>(builder.Configuration.GetSection("Reminders"));
+builder.Services.AddSingleton<INotifier, DiscordNotifier>();
+builder.Services.AddScoped<ReminderService>();
+builder.Services.AddScoped<ReminderSettingsService>();
 builder.Services.AddHostedService<BotService>();
+builder.Services.AddHostedService<ReminderWorker>();
 
 var host = builder.Build();
 
@@ -70,6 +75,7 @@ using (var scope = host.Services.CreateScope())
         scope.ServiceProvider.GetRequiredService<IOptions<AuditLogOptions>>().Value);
     var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     log.LogInformation("Config and logs folder: {Folder}", builder.Environment.ContentRootPath);
+    log.LogInformation("Bot token comes from: {Source}", BotConfig.SourceOf(builder.Configuration, "Bot:Token"));
     log.LogInformation("Database: {Path}", Path.GetFullPath(db.Database.GetDbConnection().DataSource));
 }
 

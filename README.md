@@ -48,8 +48,12 @@ Lead:
 - `/event create sanctuary time [note] [channel] [voice]` – posts the sign-up message with buttons. The post shows the parties, unassigned and No lists and updates live. `time` accepts a Discord timestamp code (`<t:1795871220:F>`, e.g. from hammertime.cyou), unix seconds, or plain text in `Events:DateTimeFormat`
 - `/event list` – open events with response counts
 - `/event close | cancel | reopen event`
+- `/event ping event who [message]` – ping everyone who said Yes, hasn't answered, is in a party or isn't
+- `/event takeover event` – become the event's Lead, so Lead pings go to you
+- `/reminders [preset] [custom] [event]` – Default, None or Custom reminders for the server or one event
 - `/party assign event user party slot` – place a signed-up member; slot autocomplete shows who holds each slot; a taken slot is swapped
 - `/party unassign event user`, `/party clear event`
+- `/party settle event [settled]` – parties are final: everyone in a party is told their spot
 - `/party view event [public]` – parties with class/CP plus the unassigned list
 
 ## Configuration
@@ -63,6 +67,7 @@ Lead:
 - `Sanctuary:ClassIcons` / `ClassIconFolder` – class icon files. The bot uploads missing ones as application emojis on start.
 - `help.json` – texts of `/help` in Polish and English.
 - `GameServers` – game servers offered on `/register`. Names and tags must be unique.
+- `Reminders` – default reminder times, how late a reminder may still be sent, Lead ping timing, manual ping cooldown.
 - `Profile` – characters per user (`MaxCharacters`), character name length and combat power / gear score ranges.
 - `AuditLog:Enabled` / `AuditLog:Verbose` - logging a new server starts with. Change it per server with `/setup logging`.
 
