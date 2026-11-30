@@ -34,11 +34,8 @@ public sealed class RequireMemberAttribute : PreconditionAttribute
             : PreconditionResult.FromError("You need the Member role to use this. If the bot is new here, an admin needs to run `/setup`.");
 }
 
-/// <summary>The server owner, anyone with Manage Server (admins included), or a Lead.</summary>
-public sealed class RequireManagerOrLeadAttribute : PreconditionAttribute
+/// <summary>Only server administrators (the owner counts as one).</summary>
+public sealed class RequireAdminAttribute() : RequireUserPermissionAttribute(Discord.GuildPermission.Administrator)
 {
-    public override async Task<PreconditionResult> CheckRequirementsAsync(IInteractionContext ctx, ICommandInfo cmd, IServiceProvider services) =>
-        ctx.Guild?.OwnerId == ctx.User.Id || ctx.User is IGuildUser { GuildPermissions.ManageGuild: true } || await Access.HasAsync(ctx, services, RoleKind.Lead)
-            ? PreconditionResult.FromSuccess()
-            : PreconditionResult.FromError("Only someone with Manage Server or a Lead can use this.");
+    public override string ErrorMessage => "Only server administrators can use this.";
 }

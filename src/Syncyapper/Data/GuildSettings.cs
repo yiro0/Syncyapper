@@ -27,6 +27,9 @@ public sealed class GuildSettings
     /// <summary>Where event posts go when no channel is given. Null = the channel the command is used in.</summary>
     public ulong? SignupChannelId { get; set; }
 
+    /// <summary>Voice channel people meet in, used for new events. Null = not shown.</summary>
+    public ulong? VoiceChannelId { get; set; }
+
     /// <summary>Where audit entries are mirrored. Null = not mirrored.</summary>
     public ulong? LogChannelId { get; set; }
 

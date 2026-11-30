@@ -35,6 +35,16 @@ public sealed class EventBoardTests : IDisposable
     }
 
     [Fact]
+    public async Task Post_shows_where_to_meet()
+    {
+        var with = (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "A", "<t:1795871220:t>", null, 9, voiceChannelId: 77)).Value!;
+        var without = (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "A", "<t:1795871220:t>", null, 9)).Value!;
+
+        Assert.Contains("<#77>", _t.Board().BuildEmbed(with).Description);
+        Assert.DoesNotContain("<#", _t.Board().BuildEmbed(without).Description);
+    }
+
+    [Fact]
     public async Task Huge_roster_still_fits_discord_limits()
     {
         var ev = await EventWith(people: 300, placed: 10);

@@ -37,6 +37,9 @@ public sealed class SanctuaryEvent
 
     public ulong ChannelId { get; set; }
     public ulong MessageId { get; set; }
+
+    /// <summary>Voice channel people meet in. Null = not shown.</summary>
+    public ulong? VoiceChannelId { get; set; }
     public ulong CreatedByUserId { get; set; }
     public DateTime CreatedAtUtc { get; set; }
 

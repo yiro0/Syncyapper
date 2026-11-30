@@ -10,7 +10,8 @@ public sealed record SetupInput(
     ulong? RemoveRole = null,
     ulong? SignupChannel = null,
     ulong? LogChannel = null,
-    LogLevelSetting? Logging = null);
+    LogLevelSetting? Logging = null,
+    ulong? VoiceChannel = null);
 
 /// <summary>Per-server settings: roles, channels and logging.</summary>
 public sealed class GuildSettingsService(BotDbContext db, AuditLog audit, IOptionsSnapshot<AuditLogOptions> defaults)
@@ -46,6 +47,7 @@ public sealed class GuildSettingsService(BotDbContext db, AuditLog audit, IOptio
         if (input.AddLeadRole is { } lead) AddRole(settings, lead, RoleKind.Lead);
         if (input.AddMemberRole is { } member) AddRole(settings, member, RoleKind.Member);
         if (input.SignupChannel is { } signup) settings.SignupChannelId = signup;
+        if (input.VoiceChannel is { } voice) settings.VoiceChannelId = voice;
         if (input.LogChannel is { } log) settings.LogChannelId = log;
         if (input.Logging is { } level) settings.Logging = level;
         await db.SaveChangesAsync();

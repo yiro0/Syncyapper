@@ -26,7 +26,7 @@ public sealed class EventService(
             .OrderBy(e => e.StartsAtUtc)
             .ToListAsync();
 
-    public async Task<Result<SanctuaryEvent>> CreateAsync(ulong guildId, ulong leadId, string sanctuary, string startsAt, string? note, ulong channelId)
+    public async Task<Result<SanctuaryEvent>> CreateAsync(ulong guildId, ulong leadId, string sanctuary, string startsAt, string? note, ulong channelId, ulong? voiceChannelId = null)
     {
         sanctuary = sanctuary.Trim();
         if (sanctuary.Length == 0)
@@ -52,6 +52,7 @@ public sealed class EventService(
             StartsAtUtc = parsed.Value,
             Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim(),
             ChannelId = channelId,
+            VoiceChannelId = voiceChannelId,
             CreatedByUserId = leadId,
             CreatedAtUtc = clock.GetUtcNow().UtcDateTime
         };

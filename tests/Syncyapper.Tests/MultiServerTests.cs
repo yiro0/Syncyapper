@@ -113,6 +113,17 @@ public sealed class MultiServerTests : IDisposable
     }
 
     [Fact]
+    public async Task Voice_channel_is_kept_per_server()
+    {
+        await _t.Settings().UpdateAsync(TestDb.Guild, Lead, new SetupInput(VoiceChannel: 5));
+        await _t.Settings().UpdateAsync(TestDb.Guild, Lead, new SetupInput(LogChannel: 9));
+        await _t.Settings().UpdateAsync(TestDb.OtherGuild, Lead, new SetupInput(LogChannel: 9));
+
+        Assert.Equal(5ul, (await _t.Settings().GetAsync(TestDb.Guild))!.VoiceChannelId);
+        Assert.Null((await _t.Settings().GetAsync(TestDb.OtherGuild))!.VoiceChannelId);
+    }
+
+    [Fact]
     public async Task Single_server_database_is_moved_once()
     {
         using var conn = new SqliteConnection("Data Source=:memory:");

@@ -83,6 +83,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<ulong?>("SignupChannelId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<ulong?>("VoiceChannelId")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("GuildId");
 
                     b.ToTable("GuildSettings");
@@ -165,6 +168,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<ulong?>("VoiceChannelId")
+                        .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 

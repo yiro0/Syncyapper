@@ -19,11 +19,12 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         [Summary("sanctuary", "Sanctuary name"), Autocomplete(typeof(SanctuaryAutocomplete))] string sanctuary,
         [Summary("time", "Discord timestamp <t:unix:F>, unix seconds, or text like 2026-12-01 20:00")] string time,
         [Summary("note", "Optional note shown on the post")] string? note = null,
-        [Summary("channel", "Where to post (default: the sign-up channel from /setup)")] ITextChannel? channel = null)
+        [Summary("channel", "Where to post (default: the sign-up channel from /setup)")] ITextChannel? channel = null,
+        [Summary("voice", "Where people meet (default: the voice channel from /setup)")] IVoiceChannel? voice = null)
     {
-        var signupChannelId = (await settings.GetAsync(GuildId))?.SignupChannelId;
+        var defaults = await settings.GetAsync(GuildId);
         var target = channel
-            ?? (signupChannelId is { } id ? Context.Guild.GetTextChannel(id) : null)
+            ?? (defaults?.SignupChannelId is { } id ? Context.Guild.GetTextChannel(id) : null)
             ?? Context.Channel as ITextChannel;
         if (target is null)
         {
@@ -31,7 +32,7 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             return;
         }
 
-        var result = await events.CreateAsync(GuildId, Context.User.Id, sanctuary, time, note, target.Id);
+        var result = await events.CreateAsync(GuildId, Context.User.Id, sanctuary, time, note, target.Id, voice?.Id ?? defaults?.VoiceChannelId);
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);

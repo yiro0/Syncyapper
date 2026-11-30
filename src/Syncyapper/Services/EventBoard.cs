@@ -96,7 +96,9 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
 
     private EmbedBuilder Header(SanctuaryEvent ev, string title) => new EmbedBuilder()
         .WithTitle(title)
-        .WithDescription($"<t:{Unix(ev.StartsAtUtc)}:F> (<t:{Unix(ev.StartsAtUtc)}:R>)" + (ev.Note is null ? "" : $"\n\n{ev.Note}"))
+        .WithDescription($"<t:{Unix(ev.StartsAtUtc)}:F> (<t:{Unix(ev.StartsAtUtc)}:R>)"
+                       + (ev.VoiceChannelId is { } voice ? $"\n🔊 <#{voice}>" : "")
+                       + (ev.Note is null ? "" : $"\n\n{ev.Note}"))
         .WithColor(ev.Status switch
         {
             EventStatus.Open => Color.Green,
