@@ -35,11 +35,11 @@ Server administrator:
 
 Member:
 
-- `/register character server class cp gs` – register a character (required before signing up). Use it again to add more. `server` is searchable and also accepts the full name or 3-letter tag
-- `/member update [character] …` – change any detail of a character (your default one if not picked), `make_default` to use it when signing up
+- `/register character server class [cp] [gs]` – register a character (required before signing up). Use it again to add more. `server` is searchable and also accepts the full name or 3-letter tag
+- `/member update [character] …` – change any detail of a character (your default one if not picked), `make_default` to use it when signing up, `hide_stats` to remove its CP and GS
 - `/member remove character` – remove a character
 - `/member view [user]` – your profile (Leads can view anyone)
-- `/signup event [response] [character]` – answer Yes or No (same as the buttons on the event post). The answer stays until the other one is given. Uses your default character; with several the bot asks which one
+- `/signup event [response] [character]` – answer Yes or No (same as the buttons on the event post). No asks to confirm. The answer stays until the other one is given. Uses your default character; with several the bot asks which one
 - `/help` – every command in Polish and English (shows only what you can use)
 - `/unregister` – leave all open events; no sign ups or pings until you `/register` again
 

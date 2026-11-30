@@ -3,8 +3,8 @@
     {
       "Command": "/register",
       "For": "Everyone",
-      "Pl": "Rejestruje postać. Użyj ponownie, aby dodać kolejną.",
-      "En": "Registers a character. Use again to add another."
+      "Pl": "Rejestruje postać (CP i GS opcjonalne). Użyj ponownie, aby dodać kolejną.",
+      "En": "Registers a character (CP and GS optional). Use again to add another."
     },
     {
       "Command": "/signup",

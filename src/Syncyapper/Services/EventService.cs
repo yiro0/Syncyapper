@@ -73,13 +73,9 @@ public sealed class EventService(
     /// <summary>Sets the user's answer. It stays until the other answer is given.</summary>
     public async Task<Result<SanctuaryEvent>> RespondAsync(ulong guildId, int eventId, ulong userId, SignupStatus status, int? characterId = null)
     {
-        var ev = await GetAsync(guildId, eventId);
-        if (ev is null) return Result<SanctuaryEvent>.Fail("That event doesn't exist anymore.");
-        if (ev.Status != EventStatus.Open) return Result<SanctuaryEvent>.Fail("Sign ups for this event are closed.");
-
-        var member = await db.Members.Include(m => m.Characters).FirstOrDefaultAsync(m => m.GuildId == guildId && m.DiscordUserId == userId);
-        if (member is not { IsRegistered: true })
-            return Result<SanctuaryEvent>.Fail("You need to `/register` before signing up.");
+        var allowed = await FindForAnswerAsync(guildId, eventId, userId);
+        if (!allowed.Ok) return Result<SanctuaryEvent>.Fail(allowed.Error!);
+        var (ev, member) = allowed.Value;
 
         var characters = MemberService.Active(member);
         var fallback = characters.FirstOrDefault(c => c.IsDefault);
@@ -95,7 +91,7 @@ public sealed class EventService(
         else
         {
             var character = picked ?? (signup.Character.IsRemoved ? fallback : signup.Character);
-            if (signup.Status == status && signup.Character == character) return Result<SanctuaryEvent>.Fail($"Your answer is already **{Label(status)}**.");
+            if (signup.Status == status && signup.Character == character) return AlreadyAnswered(status);
             if (character.Class != signup.Character.Class) { signup.PartyIndex = null; signup.SlotIndex = null; }
             signup.Character = character;
             signup.Status = status;
@@ -107,6 +103,32 @@ public sealed class EventService(
         await audit.BasicAsync(guildId, userId, $"signup-{status.ToString().ToLowerInvariant()}", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);
     }
+
+    /// <summary>Whether the user could give this answer now, without giving it.</summary>
+    public async Task<Result<SanctuaryEvent>> CheckAnswerAsync(ulong guildId, int eventId, ulong userId, SignupStatus status)
+    {
+        var allowed = await FindForAnswerAsync(guildId, eventId, userId);
+        if (!allowed.Ok) return Result<SanctuaryEvent>.Fail(allowed.Error!);
+        var (ev, member) = allowed.Value;
+        return ev.Signups.Any(s => s.MemberId == member.Id && s.Status == status)
+            ? AlreadyAnswered(status)
+            : Result<SanctuaryEvent>.Success(ev);
+    }
+
+    private async Task<Result<(SanctuaryEvent Event, Member Member)>> FindForAnswerAsync(ulong guildId, int eventId, ulong userId)
+    {
+        var ev = await GetAsync(guildId, eventId);
+        if (ev is null) return Result<(SanctuaryEvent, Member)>.Fail("That event doesn't exist anymore.");
+        if (ev.Status != EventStatus.Open) return Result<(SanctuaryEvent, Member)>.Fail("Sign ups for this event are closed.");
+
+        var member = await db.Members.Include(m => m.Characters).FirstOrDefaultAsync(m => m.GuildId == guildId && m.DiscordUserId == userId);
+        return member is { IsRegistered: true }
+            ? Result<(SanctuaryEvent, Member)>.Success((ev, member))
+            : Result<(SanctuaryEvent, Member)>.Fail("You need to `/register` before signing up.");
+    }
+
+    private static Result<SanctuaryEvent> AlreadyAnswered(SignupStatus status) =>
+        Result<SanctuaryEvent>.Fail($"Your answer is already **{Label(status)}**.");
 
     /// <summary>Changes which character a signed-up user brings, keeping their answer.</summary>
     public async Task<Result<SanctuaryEvent>> SwitchCharacterAsync(ulong guildId, int eventId, ulong userId, int characterId)

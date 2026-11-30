@@ -29,8 +29,13 @@ public sealed class Character
     public string? ServerTag { get; set; }
 
     public string Class { get; set; } = "";
-    public int CombatPower { get; set; }
-    public int GearScore { get; set; }
+
+    /// <summary>Optional, null = the user keeps it private.</summary>
+    public int? CombatPower { get; set; }
+
+    /// <summary>Optional, null = the user keeps it private.</summary>
+    public int? GearScore { get; set; }
+
     public bool IsDefault { get; set; }
 
     /// <summary>Removed characters stay in the database so old events still show them.</summary>

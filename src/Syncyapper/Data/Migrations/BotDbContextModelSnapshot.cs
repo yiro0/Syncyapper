@@ -62,10 +62,10 @@ namespace Syncyapper.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("CombatPower")
+                    b.Property<int?>("CombatPower")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("GearScore")
+                    b.Property<int?>("GearScore")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsDefault")

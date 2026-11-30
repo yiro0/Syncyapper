@@ -17,16 +17,21 @@ public sealed class RegistrationModule(MemberService members, ClassIcons icons) 
         [Summary("character", "Character name")] string character,
         [Summary("server", "Game server: pick from the list or type its name or tag"), Autocomplete(typeof(GameServerAutocomplete))] string server,
         [Summary("class", "Your class")] CharacterClass @class,
-        [Summary("cp", CpHelp.Text)] string combatPower,
-        [Summary("gs", "Gear score, whole number e.g. 300")] int gearScore)
+        [Summary("cp", CpHelp.Text)] string? combatPower = null,
+        [Summary("gs", "Optional. Gear score, whole number e.g. 300")] int? gearScore = null)
     {
-        var cp = members.ParseCombatPower(combatPower);
-        if (!cp.Ok)
+        int? cpValue = null;
+        if (combatPower is not null)
         {
-            await RespondAsync(cp.Error, ephemeral: true);
-            return;
+            var cp = members.ParseCombatPower(combatPower);
+            if (!cp.Ok)
+            {
+                await RespondAsync(cp.Error, ephemeral: true);
+                return;
+            }
+            cpValue = cp.Value;
         }
-        var result = await members.RegisterAsync(GuildId, Context.User.Id, new ProfileInput(character, @class.Name, cp.Value, gearScore, server));
+        var result = await members.RegisterAsync(GuildId, Context.User.Id, new ProfileInput(character, @class.Name, cpValue, gearScore, server));
         if (!result.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
@@ -61,7 +66,8 @@ public sealed class MemberModule(MemberService members, ClassIcons icons, IServi
         [Summary("class", "Your class")] CharacterClass? @class = null,
         [Summary("cp", CpHelp.Text)] string? combatPower = null,
         [Summary("gs", "Gear score, whole number e.g. 300")] int? gearScore = null,
-        [Summary("make_default", "Use this character when you sign up")] bool makeDefault = false)
+        [Summary("make_default", "Use this character when you sign up")] bool makeDefault = false,
+        [Summary("hide_stats", "Remove this character's CP and GS")] bool hideStats = false)
     {
         int? cpValue = null;
         if (combatPower is not null)
@@ -75,12 +81,19 @@ public sealed class MemberModule(MemberService members, ClassIcons icons, IServi
             cpValue = cp.Value;
         }
         var input = new ProfileInput(name, @class?.Name, cpValue, gearScore, server);
-        var result = makeDefault && input == new ProfileInput(null, null, null, null)
-            ? await members.SetDefaultAsync(GuildId, Context.User.Id, characterId)
-            : await members.UpdateAsync(GuildId, Context.User.Id, input, characterId);
-        if (result.Ok && makeDefault && !result.Value!.IsDefault)
+        if (hideStats && (cpValue is not null || gearScore is not null))
+        {
+            await RespondAsync("Either fill in CP and GS or hide them, not both.", ephemeral: true);
+            return;
+        }
+
+        var onlySwitches = (makeDefault || hideStats) && input == new ProfileInput(null, null, null, null);
+        var result = onlySwitches ? null : await members.UpdateAsync(GuildId, Context.User.Id, input, characterId);
+        if (hideStats && result is null or { Ok: true })
+            result = await members.HideStatsAsync(GuildId, Context.User.Id, characterId);
+        if (makeDefault && result is null or { Ok: true })
             result = await members.SetDefaultAsync(GuildId, Context.User.Id, characterId);
-        if (!result.Ok)
+        if (!result!.Ok)
         {
             await RespondAsync(result.Error, ephemeral: true);
             return;
@@ -118,7 +131,7 @@ public sealed class MemberModule(MemberService members, ClassIcons icons, IServi
 
 internal static class CpHelp
 {
-    public const string Text = "Combat power: 209.1k, 209,1 or 209100 (small numbers = thousands)";
+    public const string Text = "Optional. Combat power: 209.1k, 209,1 or 209100 (small numbers = thousands)";
 }
 
 internal static class MemberEmbeds
@@ -132,7 +145,7 @@ internal static class MemberEmbeds
         {
             var updated = new DateTimeOffset(DateTime.SpecifyKind(c.UpdatedAtUtc, DateTimeKind.Utc)).ToUnixTimeSeconds();
             embed.AddField((c.IsDefault ? "⭐ " : "") + c.FullName,
-                $"{icons.Label(c.Class)} · CP {CombatPower.Format(c.CombatPower)} · GS {c.GearScore:N0} · updated <t:{updated}:R>");
+                $"{icons.Label(c.Class)}{CombatPower.Suffix(c.CombatPower)}{(c.GearScore is { } gs ? $" · GS {gs:N0}" : "")} · updated <t:{updated}:R>");
         }
         return embed.Build();
     }

@@ -87,6 +87,34 @@ public sealed class EventServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Checking_an_answer_changes_nothing()
+    {
+        var ev = await NewEvent();
+        await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", 1, 1));
+
+        Assert.True((await _t.EventsSvc().CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+
+        Assert.Empty(_t.Db.Signups);
+    }
+
+    [Fact]
+    public async Task Checking_an_answer_fails_when_answering_would_fail()
+    {
+        var ev = await NewEvent();
+        var svc = _t.EventsSvc();
+        Assert.False((await svc.CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+        await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", 1, 1));
+        Assert.False((await svc.CheckAnswerAsync(TestDb.OtherGuild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+
+        await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined);
+        Assert.False((await svc.CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+        Assert.True((await svc.CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+
+        await svc.CloseAsync(TestDb.Guild, ev.Id, Lead);
+        Assert.False((await svc.CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+    }
+
+    [Fact]
     public async Task Respond_blocked_when_closed_and_after_unregister()
     {
         var ev = await NewEvent();

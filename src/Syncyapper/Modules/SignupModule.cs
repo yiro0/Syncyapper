@@ -18,6 +18,8 @@ public enum SignupChoice
 public sealed class SignupModule(EventService events, MemberService members, EventBoard board, ClassIcons icons) : InteractionModuleBase<SocketInteractionContext>
 {
     private const string CharacterMenu = "character";
+    private const string ConfirmNo = "confirm-no";
+    private const string KeepAnswer = "keep-answer";
 
     private ulong GuildId => Context.Interaction.GuildId!.Value;
 
@@ -26,13 +28,13 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
         [Summary("event", "Which event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
         [Summary("response", "Default: Yes")] SignupChoice response = SignupChoice.Yes,
         [Summary("character", "Which character (default: your default one)"), Autocomplete(typeof(OwnCharacterAutocomplete))] int? characterId = null) =>
-        Handle(eventId, response == SignupChoice.Yes ? SignupStatus.SignedUp : SignupStatus.Declined, characterId);
+        response == SignupChoice.Yes ? Handle(eventId, SignupStatus.SignedUp, characterId) : AskNo(eventId);
 
     [ComponentInteraction(EventBoard.ButtonPrefix + ":*:*", ignoreGroupNames: true)]
     public Task Button(int eventId, string action) => action switch
     {
         EventBoard.YesAction => Handle(eventId, SignupStatus.SignedUp),
-        EventBoard.NoAction => Handle(eventId, SignupStatus.Declined),
+        EventBoard.NoAction => AskNo(eventId),
         _ => OldButton(eventId)
     };
 
@@ -53,11 +55,44 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
             return;
         }
 
-        var text = Answer(result.Value!);
-        var menu = await MenuAsync(result.Value!);
-        await ((SocketMessageComponent)Context.Interaction).UpdateAsync(m => { m.Content = text; m.Components = menu; });
+        await ReplaceMessage(Answer(result.Value!), await MenuAsync(result.Value!));
         await board.RefreshAsync(result.Value!);
     }
+
+    private async Task AskNo(int eventId)
+    {
+        var check = await events.CheckAnswerAsync(GuildId, eventId, Context.User.Id, SignupStatus.Declined);
+        if (!check.Ok)
+        {
+            await RespondAsync(check.Error, ephemeral: true);
+            return;
+        }
+
+        await RespondAsync($"Are you sure you can't make it to **{check.Value!.Sanctuary}**?", ephemeral: true,
+            components: new ComponentBuilder()
+                .WithButton("I can't", $"{ConfirmNo}:{eventId}", ButtonStyle.Danger)
+                .WithButton("Go back", KeepAnswer, ButtonStyle.Secondary)
+                .Build());
+    }
+
+    [ComponentInteraction(ConfirmNo + ":*", ignoreGroupNames: true)]
+    public async Task ConfirmedNo(int eventId)
+    {
+        var result = await events.RespondAsync(GuildId, eventId, Context.User.Id, SignupStatus.Declined);
+        await ReplaceMessage(result.Ok ? Answer(result.Value!) : result.Error!);
+        if (result.Ok) await board.RefreshAsync(result.Value!);
+    }
+
+    [ComponentInteraction(KeepAnswer, ignoreGroupNames: true)]
+    public Task KeptAnswer() => ReplaceMessage("Nothing changed.");
+
+    /// <summary>Replaces the private message the clicked button is on and removes its buttons.</summary>
+    private Task ReplaceMessage(string text, MessageComponent? components = null) =>
+        ((SocketMessageComponent)Context.Interaction).UpdateAsync(m =>
+        {
+            m.Content = text;
+            m.Components = components ?? new ComponentBuilder().Build();
+        });
 
     private async Task Handle(int eventId, SignupStatus status, int? characterId = null)
     {
@@ -93,7 +128,7 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
 
         var menu = new SelectMenuBuilder().WithCustomId($"{CharacterMenu}:{ev.Id}").WithPlaceholder("Which character?");
         foreach (var c in characters)
-            menu.AddOption(c.FullName, c.Id.ToString(), $"{c.Class} · CP {CombatPower.Format(c.CombatPower)}", emote: icons.Find(c.Class), isDefault: c.Id == mine.CharacterId);
+            menu.AddOption(c.FullName, c.Id.ToString(), $"{c.Class}{CombatPower.Suffix(c.CombatPower)}", emote: icons.Find(c.Class), isDefault: c.Id == mine.CharacterId);
         return new ComponentBuilder().WithSelectMenu(menu).Build();
     }
 }

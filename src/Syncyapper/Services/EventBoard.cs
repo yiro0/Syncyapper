@@ -128,7 +128,7 @@ public sealed class EventBoard(DiscordSocketClient client, ClassIcons icons, IOp
     {
         var c = s.Character;
         return detailed
-            ? $"<@{s.Member.DiscordUserId}> {c.FullName} · {icons.Label(c.Class)} · CP {CombatPower.Format(c.CombatPower)}"
+            ? $"<@{s.Member.DiscordUserId}> {c.FullName} · {icons.Label(c.Class)}{CombatPower.Suffix(c.CombatPower)}"
             : $"{c.FullName} ({icons.Label(c.Class)})";
     }
 
