@@ -57,7 +57,11 @@ public sealed class TestDb : IDisposable
     public ClassIcons Icons => _icons ??= new ClassIcons(new StaticMonitor<SanctuaryOptions>(Sanctuary), NullLogger<ClassIcons>.Instance);
     private ClassIcons? _icons;
 
-    public EventBoard Board() => new(new DiscordSocketClient(), Icons, Snap(Sanctuary), NullLogger<EventBoard>.Instance);
+    public StalePosts Stale { get; } = new();
+
+    public EventBoard Board(INotifier? notifier = null) => new(notifier ?? new FakeNotifier(), Stale, Icons, Snap(Sanctuary));
+
+    public PostSync Posts(INotifier notifier) => new(EventsSvc(), Board(notifier), Stale, notifier);
 
     public EventService EventsSvc() => new(Db, AuditLog(), Clock, Snap(Events));
 

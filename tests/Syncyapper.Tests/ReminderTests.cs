@@ -13,6 +13,8 @@ public sealed class FakeNotifier : INotifier
     public HashSet<ulong> Voice { get; } = [];
     public HashSet<ulong> LeftServer { get; } = [];
     public bool PostingFails { get; set; }
+    public EditResult Edit { get; set; } = EditResult.Done;
+    public List<(ulong Message, string Description)> Edits { get; } = [];
     private ulong _next = 1000;
 
     public Task<bool> DmAsync(ulong userId, string text)
@@ -27,6 +29,12 @@ public sealed class FakeNotifier : INotifier
         if (PostingFails) throw new InvalidOperationException("no access");
         Posts.AddRange(pings.Select(p => (channelId, p, components is not null)));
         return Task.FromResult<IReadOnlyList<ulong>>(pings.Select(_ => _next++).ToList());
+    }
+
+    public Task<EditResult> EditPostAsync(ulong channelId, ulong messageId, Embed embed, MessageComponent components)
+    {
+        if (Edit == EditResult.Done) Edits.Add((messageId, embed.Description));
+        return Task.FromResult(Edit);
     }
 
     public Task DeleteAsync(ulong channelId, ulong messageId)

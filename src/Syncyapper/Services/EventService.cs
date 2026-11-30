@@ -92,6 +92,21 @@ public sealed class EventService(
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Deletes a new event whose post couldn't be sent, so nobody picks it by mistake.</summary>
+    public async Task DiscardAsync(SanctuaryEvent ev, ulong leadId)
+    {
+        db.Events.Remove(ev);
+        await db.SaveChangesAsync();
+        await audit.BasicAsync(ev.GuildId, leadId, "event-discarded", eventId: ev.Id, details: "the post couldn't be sent");
+    }
+
+    /// <summary>Events of all servers with a post worth keeping up to date, cancelled ones included.</summary>
+    public Task<List<SanctuaryEvent>> ListPostedAsync()
+    {
+        var from = clock.GetUtcNow().UtcDateTime.AddDays(-Opt.ManageDaysAfterStart);
+        return db.Events.AsNoTracking().Where(e => e.MessageId != 0 && e.StartsAtUtc >= from).ToListAsync();
+    }
+
     /// <summary>Sets the user's answer. It stays until the other answer is given.</summary>
     public async Task<Result<SanctuaryEvent>> RespondAsync(ulong guildId, int eventId, ulong userId, SignupStatus status, int? characterId = null)
     {
@@ -173,7 +188,7 @@ public sealed class EventService(
         signup.SignedAtUtc = now;
     }
 
-    /// <summary>Moves an event to a new time, keeping answers and parties.</summary>
+    /// <summary>Moves an event to a new time, keeping answers and parties. Same time = nothing changes.</summary>
     public async Task<Result<SanctuaryEvent>> RescheduleAsync(ulong guildId, int eventId, ulong leadId, string startsAt)
     {
         var ev = await GetAsync(guildId, eventId);
@@ -183,7 +198,7 @@ public sealed class EventService(
         var parsed = ParseTime(startsAt);
         if (!parsed.Ok) return Result<SanctuaryEvent>.Fail(parsed.Error!);
         if (parsed.Value <= clock.GetUtcNow().UtcDateTime) return Result<SanctuaryEvent>.Fail("The new time is in the past.");
-        if (parsed.Value == ev.StartsAtUtc) return Result<SanctuaryEvent>.Fail("The event is already at that time.");
+        if (parsed.Value == ev.StartsAtUtc) return Result<SanctuaryEvent>.Success(ev);
 
         var before = ev.StartsAtUtc;
         ev.StartsAtUtc = parsed.Value;

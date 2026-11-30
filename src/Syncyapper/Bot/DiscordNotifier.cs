@@ -1,3 +1,4 @@
+using System.Net;
 using Discord;
 using Discord.Net;
 using Discord.WebSocket;
@@ -36,6 +37,37 @@ public sealed class DiscordNotifier(DiscordSocketClient client, ILogger<DiscordN
         }
         return ids;
     }
+
+    public async Task<EditResult> EditPostAsync(ulong channelId, ulong messageId, Embed embed, MessageComponent components)
+    {
+        try
+        {
+            if (await client.GetChannelAsync(channelId) is not IMessageChannel channel)
+            {
+                logger.LogWarning("Could not update post {Message}: channel {Channel} not found", messageId, channelId);
+                return EditResult.Rejected;
+            }
+            await channel.ModifyMessageAsync(messageId, m =>
+            {
+                m.Embed = embed;
+                m.Components = components;
+            });
+            return EditResult.Done;
+        }
+        catch (Exception ex)
+        {
+            var result = Outcome(ex);
+            logger.LogWarning(ex, "Could not update post {Message} in channel {Channel} ({Result})", messageId, channelId, result);
+            return result;
+        }
+    }
+
+    /// <summary>Whether a failed request is worth repeating.</summary>
+    public static EditResult Outcome(Exception ex) => ex is HttpException http
+        && (int)http.HttpCode is >= 400 and < 500
+        && http.HttpCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
+            ? EditResult.Rejected
+            : EditResult.Failed;
 
     public async Task DeleteAsync(ulong channelId, ulong messageId)
     {

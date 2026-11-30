@@ -1,5 +1,6 @@
 using Discord;
 using Discord.Interactions;
+using Microsoft.Extensions.Logging;
 using Syncyapper.Data;
 using Syncyapper.Preconditions;
 using Syncyapper.Services;
@@ -9,7 +10,7 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [RequireLead]
 [Group("event", "Manage sanctuary events")]
-public sealed class EventModule(EventService events, EventBoard board, GuildSettingsService settings, ReminderService reminders, INotifier notifier)
+public sealed class EventModule(EventService events, EventBoard board, GuildSettingsService settings, ReminderService reminders, INotifier notifier, ILogger<EventModule> logger)
     : InteractionModuleBase<SocketInteractionContext>
 {
     private const int ListMax = 20;
@@ -33,18 +34,31 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             await RespondAsync("Run this in a text channel or pick one.", ephemeral: true);
             return;
         }
+        await DeferAsync(ephemeral: true);
 
         var result = await events.CreateAsync(GuildId, Context.User.Id, sanctuary, time, note, target.Id, voice?.Id ?? defaults?.VoiceChannelId);
         if (!result.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
 
         var ev = result.Value!;
-        var msg = await target.SendMessageAsync(embed: board.BuildEmbed(ev), components: board.BuildButtons(ev));
+        IUserMessage msg;
+        try
+        {
+            msg = await target.SendMessageAsync(embed: board.BuildEmbed(ev), components: board.BuildButtons(ev));
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not post event {Event} in channel {Channel}", ev.Id, target.Id);
+            await events.DiscardAsync(ev, Context.User.Id);
+            await FollowupAsync($"I couldn't post in {target.Mention}, so the event wasn't created. "
+                + "I need **View Channel**, **Send Messages** and **Embed Links** there. If I have them, try again in a moment.", ephemeral: true);
+            return;
+        }
         await events.SetMessageAsync(ev, msg.Id);
-        await RespondAsync($"Event {EventBoard.Jump(ev)} created in {target.Mention}.", ephemeral: true);
+        await FollowupAsync($"Event {EventBoard.Jump(ev)} created in {target.Mention}.", ephemeral: true);
     }
 
     [SlashCommand("list", "List open and closed events")]
@@ -69,15 +83,15 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
 
     [SlashCommand("close", "Close sign ups for an event")]
     public Task Close([Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId) =>
-        Apply(events.CloseAsync(GuildId, eventId, Context.User.Id), "closed");
+        Apply(() => events.CloseAsync(GuildId, eventId, Context.User.Id), "closed");
 
     [SlashCommand("cancel", "Cancel an event")]
     public Task Cancel([Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId) =>
-        Apply(events.CancelAsync(GuildId, eventId, Context.User.Id), "cancelled");
+        Apply(() => events.CancelAsync(GuildId, eventId, Context.User.Id), "cancelled");
 
     [SlashCommand("reopen", "Reopen sign ups for a closed event")]
     public Task Reopen([Summary("event"), Autocomplete(typeof(ReopenableEventAutocomplete))] int eventId) =>
-        Apply(events.ReopenAsync(GuildId, eventId, Context.User.Id), "reopened");
+        Apply(() => events.ReopenAsync(GuildId, eventId, Context.User.Id), "reopened");
 
     [SlashCommand("add", "Sign someone up (works when sign-ups are closed too)")]
     public async Task Add(
@@ -113,9 +127,9 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             return;
         }
         var ev = result.Value!;
-        await board.RefreshAsync(ev);
+        var updated = await board.RefreshAsync(ev);
         if (tell && user.Id != Context.User.Id) await reminders.TellAsync(ev, user.Id, message);
-        await FollowupAsync($"{user.Mention} {done} {EventBoard.Jump(ev)}.", ephemeral: true, allowedMentions: AllowedMentions.None);
+        await FollowupAsync($"{user.Mention} {done} {EventBoard.Jump(ev)}.{Outdated(updated)}", ephemeral: true, allowedMentions: AllowedMentions.None);
     }
 
     [SlashCommand("reschedule", "Move an event to a new time, keeping all answers")]
@@ -132,9 +146,12 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
-        await board.RefreshAsync(result.Value!);
-        if (ping) await reminders.AnnounceRescheduleAsync(result.Value!, before!.Value);
-        await FollowupAsync($"Event {EventBoard.Jump(result.Value!)} moved.", ephemeral: true);
+        var ev = result.Value!;
+        var moved = ev.StartsAtUtc != before;
+        var updated = await board.RefreshAsync(ev);
+        if (ping && moved) await reminders.AnnounceRescheduleAsync(ev, before!.Value);
+        var text = moved ? $"Event {EventBoard.Jump(ev)} moved." : $"Event {EventBoard.Jump(ev)} is already at that time, nothing was moved.";
+        await FollowupAsync(text + Outdated(updated), ephemeral: true);
     }
 
     [SlashCommand("ping", "Ping a group of people about an event")]
@@ -169,15 +186,19 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         await FollowupAsync($"You now lead {EventBoard.Jump(result.Value!)}. Party reminders will come to you.", ephemeral: true);
     }
 
-    private async Task Apply(Task<Result<SanctuaryEvent>> action, string verb)
+    private async Task Apply(Func<Task<Result<SanctuaryEvent>>> action, string verb)
     {
-        var result = await action;
+        await DeferAsync(ephemeral: true);
+        var result = await action();
         if (!result.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
-        await board.RefreshAsync(result.Value!);
-        await RespondAsync($"Event {EventBoard.Jump(result.Value!)} {verb}.", ephemeral: true);
+        var updated = await board.RefreshAsync(result.Value!);
+        await FollowupAsync($"Event {EventBoard.Jump(result.Value!)} {verb}.{Outdated(updated)}", ephemeral: true);
     }
+
+    private static string Outdated(bool updated) => updated ? ""
+        : "\n⚠️ It's saved, but I couldn't update the post. If the connection was the problem, I'll update it once it's back.";
 }

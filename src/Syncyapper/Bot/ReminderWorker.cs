@@ -8,7 +8,7 @@ using Syncyapper.Services;
 
 namespace Syncyapper.Bot;
 
-/// <summary>Checks regularly whether sign-ups should close or any reminder is due.</summary>
+/// <summary>Checks regularly whether sign-ups should close, a post is outdated or any reminder is due.</summary>
 public sealed class ReminderWorker(
     DiscordSocketClient client,
     IServiceScopeFactory scopes,
@@ -25,6 +25,7 @@ public sealed class ReminderWorker(
         {
             if (client.ConnectionState != ConnectionState.Connected) continue;
             await Safely("Closing sign-ups", CloseDue);
+            await Safely("Updating posts", s => s.GetRequiredService<PostSync>().RunAsync());
             await Safely("Reminder check", s => s.GetRequiredService<ReminderService>().RunAsync());
         }
     }
