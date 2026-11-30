@@ -18,6 +18,7 @@ public sealed class TestDb : IDisposable
     public SanctuaryOptions Sanctuary { get; } = new()
     {
         Classes = ["Gladiator", "Cleric", "Chanter"],
+        ClassIcons = new() { ["Cleric"] = "cleric-icon.png" },
         Parties =
         [
             new PartyTemplate { Name = "P1", Slots = ["Tank", "DPS", "DPS", "DPS (Chanter)", "Cleric"] },
@@ -44,9 +45,19 @@ public sealed class TestDb : IDisposable
     public EventOptions Events { get; } = new() { TimeZone = "Europe/Warsaw", DateTimeFormat = "yyyy-MM-dd HH:mm" };
     public FixedClock Clock { get; } = new(new DateTimeOffset(2026, 11, 28, 12, 0, 0, TimeSpan.Zero));
 
-    public PartyService Parties() => new(Db, AuditLog(), Snap(Sanctuary));
+    public PartyService Parties() => new(Db, AuditLog(), Clock, Snap(Sanctuary));
 
-    public EventBoard Board() => new(new DiscordSocketClient(), Snap(Sanctuary), NullLogger<EventBoard>.Instance);
+    public ReminderOptions Reminder { get; } = new();
+
+    public ReminderService Reminders(INotifier notifier) =>
+        new(Db, AuditLog(), notifier, Clock, Snap(Sanctuary), Snap(Reminder), NullLogger<ReminderService>.Instance);
+
+    public ReminderSettingsService ReminderSettings() => new(Db, AuditLog(), Snap(Reminder), Snap(Audit));
+
+    public ClassIcons Icons => _icons ??= new ClassIcons(new StaticMonitor<SanctuaryOptions>(Sanctuary), NullLogger<ClassIcons>.Instance);
+    private ClassIcons? _icons;
+
+    public EventBoard Board() => new(new DiscordSocketClient(), Icons, Snap(Sanctuary), NullLogger<EventBoard>.Instance);
 
     public EventService EventsSvc() => new(Db, AuditLog(), Clock, Snap(Events));
 
@@ -70,6 +81,8 @@ public sealed class TestDb : IDisposable
         public DateTimeOffset Now { get; set; } = now;
         public override DateTimeOffset GetUtcNow() => Now;
     }
+
+    public static IOptionsMonitor<T> Monitor<T>(T value) => new StaticMonitor<T>(value);
 
     public void Dispose()
     {

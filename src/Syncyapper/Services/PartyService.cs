@@ -7,7 +7,7 @@ namespace Syncyapper.Services;
 public sealed record AssignOutcome(SanctuaryEvent Event, Signup Signup, Member? Displaced);
 
 /// <summary>Places signed-up members into the party/slot layout from Sanctuary:Parties.</summary>
-public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapshot<SanctuaryOptions> sanctuary)
+public sealed class PartyService(BotDbContext db, AuditLog audit, TimeProvider clock, IOptionsSnapshot<SanctuaryOptions> sanctuary)
 {
     public IReadOnlyList<PartyTemplate> Layout => sanctuary.Value.Parties;
 
@@ -28,7 +28,7 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
 
         var signup = ev.Signups.FirstOrDefault(s => s.Member.DiscordUserId == userId);
         if (signup is null || signup.Status == SignupStatus.Declined || !signup.Member.IsRegistered)
-            return Result<AssignOutcome>.Fail("That user isn't signed up (or tentative) for this event.");
+            return Result<AssignOutcome>.Fail("That user isn't signed up for this event.");
 
         if (signup.PartyIndex == partyIndex && signup.SlotIndex == slotIndex)
             return Result<AssignOutcome>.Fail("They're already in that slot.");
@@ -43,6 +43,7 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
         var from = SlotName(signup.PartyIndex, signup.SlotIndex);
         signup.PartyIndex = partyIndex;
         signup.SlotIndex = slotIndex;
+        ev.PartiesChangedAtUtc = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
 
         await audit.VerboseAsync(guildId, leadId, "party-assign", userId, ev.Id,
@@ -61,6 +62,7 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
         var from = SlotName(signup.PartyIndex, signup.SlotIndex);
         signup.PartyIndex = null;
         signup.SlotIndex = null;
+        ev.PartiesChangedAtUtc = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
 
         await audit.VerboseAsync(guildId, leadId, "party-unassign", userId, ev.Id, from);
@@ -73,9 +75,25 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, IOptionsSnapsh
         if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
 
         foreach (var s in ev.Signups) { s.PartyIndex = null; s.SlotIndex = null; }
+        ev.PartiesChangedAtUtc = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
 
         await audit.VerboseAsync(guildId, leadId, "party-clear", eventId: ev.Id);
+        return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    /// <summary>Marks parties as final, which lets people be told their party, or takes that back.</summary>
+    public async Task<Result<SanctuaryEvent>> SettleAsync(ulong guildId, int eventId, ulong leadId, bool settled)
+    {
+        var ev = await GetEventAsync(guildId, eventId);
+        if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
+        if (ev.Status == EventStatus.Cancelled) return Result<SanctuaryEvent>.Fail("That event is cancelled.");
+        if (!settled && ev.SettledAtUtc is null) return Result<SanctuaryEvent>.Fail("Parties aren't settled.");
+
+        ev.SettledAtUtc = settled ? clock.GetUtcNow().UtcDateTime : null;
+        if (settled) ev.PartiesChangedAtUtc = null;
+        await db.SaveChangesAsync();
+        await audit.BasicAsync(guildId, leadId, settled ? "party-settle" : "party-unsettle", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);
     }
 

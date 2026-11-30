@@ -69,7 +69,7 @@ public sealed class EventServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Respond_signs_up_changes_and_withdraws()
+    public async Task Answer_stays_until_the_other_one_is_given()
     {
         var ev = await NewEvent();
         await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", 1, 1));
@@ -77,13 +77,41 @@ public sealed class EventServiceTests : IDisposable
 
         Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
         Assert.False((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
-        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Tentative)).Ok);
-        Assert.Equal(SignupStatus.Tentative, (await _t.Db.Signups.SingleAsync()).Status);
+        Assert.Equal(SignupStatus.SignedUp, (await _t.Db.Signups.SingleAsync()).Status);
 
-        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, null)).Ok);
-        Assert.Empty(_t.Db.Signups);
+        Assert.True((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+        Assert.False((await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+        Assert.Equal(SignupStatus.Declined, (await _t.Db.Signups.SingleAsync()).Status);
         Assert.Contains(_t.Db.AuditEntries, a => a.Action == "signup-signedup");
-        Assert.Contains(_t.Db.AuditEntries, a => a.Action == "withdraw");
+        Assert.Contains(_t.Db.AuditEntries, a => a.Action == "signup-declined");
+    }
+
+    [Fact]
+    public async Task Checking_an_answer_changes_nothing()
+    {
+        var ev = await NewEvent();
+        await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", 1, 1));
+
+        Assert.True((await _t.EventsSvc().CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+
+        Assert.Empty(_t.Db.Signups);
+    }
+
+    [Fact]
+    public async Task Checking_an_answer_fails_when_answering_would_fail()
+    {
+        var ev = await NewEvent();
+        var svc = _t.EventsSvc();
+        Assert.False((await svc.CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+        await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", 1, 1));
+        Assert.False((await svc.CheckAnswerAsync(TestDb.OtherGuild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+
+        await svc.RespondAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined);
+        Assert.False((await svc.CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.Declined)).Ok);
+        Assert.True((await svc.CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
+
+        await svc.CloseAsync(TestDb.Guild, ev.Id, Lead);
+        Assert.False((await svc.CheckAnswerAsync(TestDb.Guild, ev.Id, Alice, SignupStatus.SignedUp)).Ok);
     }
 
     [Fact]

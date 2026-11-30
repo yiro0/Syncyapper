@@ -1,6 +1,6 @@
 # Class icons
 
-Put the class icon PNGs here. They will be uploaded as Discord application emojis and shown next to class names.
+Put the class icon PNGs here. On start the bot uploads missing ones as Discord application emojis and shows them next to class names. To replace an icon, delete its emoji in the Developer Portal (Emojis) and restart the bot.
 
 Expected file names (match `Sanctuary:ClassIcons` in appsettings.json):
 

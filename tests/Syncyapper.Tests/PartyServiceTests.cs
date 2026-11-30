@@ -24,9 +24,9 @@ public sealed class PartyServiceTests : IDisposable
         (await _t.Parties().GetEventAsync(TestDb.Guild, _eventId))!.Signups.Single(s => s.Member.DiscordUserId == user);
 
     [Fact]
-    public async Task Assign_places_signed_up_and_tentative_but_not_declined()
+    public async Task Assign_places_signed_up_but_not_declined()
     {
-        await Setup((Alice, SignupStatus.SignedUp), (Bob, SignupStatus.Tentative), (Carl, SignupStatus.Declined));
+        await Setup((Alice, SignupStatus.SignedUp), (Bob, SignupStatus.SignedUp), (Carl, SignupStatus.Declined));
         var p = _t.Parties();
 
         Assert.True((await p.AssignAsync(TestDb.Guild, _eventId, Lead, Alice, 0, 0)).Ok);
@@ -75,13 +75,10 @@ public sealed class PartyServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Declining_removes_party_slot_tentative_keeps_it()
+    public async Task Declining_removes_party_slot()
     {
         await Setup((Alice, SignupStatus.SignedUp));
         await _t.Parties().AssignAsync(TestDb.Guild, _eventId, Lead, Alice, 0, 2);
-
-        await _t.EventsSvc().RespondAsync(TestDb.Guild, _eventId, Alice, SignupStatus.Tentative);
-        Assert.Equal(2, (await SignupOf(Alice)).SlotIndex);
 
         await _t.EventsSvc().RespondAsync(TestDb.Guild, _eventId, Alice, SignupStatus.Declined);
         Assert.Null((await SignupOf(Alice)).SlotIndex);

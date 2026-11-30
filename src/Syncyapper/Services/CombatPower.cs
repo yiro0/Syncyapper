@@ -44,6 +44,9 @@ public static partial class CombatPower
     }
 
     /// <summary>209100 → "209.1k", 1250000 → "1.25m", 950 → "950".</summary>
+    /// <summary>" · CP 209.1k", or nothing when the user keeps it private.</summary>
+    public static string Suffix(int? value) => value is { } cp ? $" · CP {Format(cp)}" : "";
+
     public static string Format(int value) => value switch
     {
         >= 1_000_000 => (value / 1_000_000m).ToString("0.##", CultureInfo.InvariantCulture) + "m",

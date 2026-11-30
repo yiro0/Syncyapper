@@ -14,8 +14,11 @@ public sealed class SanctuaryOptions
     public List<string> Classes { get; set; } = [];
     public List<PartyTemplate> Parties { get; set; } = [];
 
-    /// <summary>Class name → icon file in assets/class-icons. Placeholder until icons are uploaded as emojis.</summary>
+    /// <summary>Class name → icon file in ClassIconFolder.</summary>
     public Dictionary<string, string> ClassIcons { get; set; } = [];
+
+    /// <summary>Folder with the icon files, relative to where the bot runs.</summary>
+    public string ClassIconFolder { get; set; } = "class-icons";
 }
 
 public sealed class EventOptions
@@ -50,6 +53,42 @@ public sealed class ProfileOptions
     public int GearScoreMax { get; set; } = 100_000;
 }
 
+public sealed class ReminderOptions
+{
+    /// <summary>Reminders used by the Default preset.</summary>
+    public string Default { get; set; } = "yes 3d channel; yes 1d channel; noreaction 1d every 2d channel; going 10m dm unless-voice";
+
+    public int CheckSeconds { get; set; } = 30;
+
+    /// <summary>A reminder later than this (bot was off) is skipped.</summary>
+    public int GraceMinutes { get; set; } = 15;
+
+    /// <summary>Channel reminders are skipped while an event is newer than this.</summary>
+    public int MinEventAgeMinutes { get; set; } = 60;
+
+    public int MaxRules { get; set; } = 10;
+    public int MinRepeatHours { get; set; } = 12;
+
+    /// <summary>After settling, how long parties must stay unchanged before people are told about moves.</summary>
+    public int PartyQuietMinutes { get; set; } = 2;
+
+    /// <summary>How long after a Yes the Lead is asked to place people.</summary>
+    public int LeadPingAfterMinutes { get; set; } = 60;
+    public int LeadPingRepeatMinutes { get; set; } = 1440;
+
+    /// <summary>Used instead of LeadPingRepeatMinutes during the last day.</summary>
+    public int LeadPingRepeatLastDayMinutes { get; set; } = 180;
+
+    /// <summary>How many times the event's Lead is asked to place people.</summary>
+    public int EventLeadPings { get; set; } = 2;
+
+    /// <summary>How many times everyone with a Lead role is pinged after that. 0 = only the event's Lead is ever pinged.</summary>
+    public int LeadRolePings { get; set; }
+
+    public int ManualPingCooldownMinutes { get; set; } = 5;
+    public int ManualPingMaxLength { get; set; } = 300;
+}
+
 public sealed class PartyTemplate
 {
     public string Name { get; set; } = "";
@@ -66,6 +105,21 @@ public sealed class AuditLogOptions
 
     /// <summary>Only used to move data from the single-server version. Servers set theirs with /setup.</summary>
     public ulong ChannelId { get; set; }
+}
+
+public enum HelpFor
+{
+    Everyone,
+    Lead,
+    Admin
+}
+
+public sealed class HelpLine
+{
+    public string Command { get; set; } = "";
+    public HelpFor For { get; set; }
+    public string Pl { get; set; } = "";
+    public string En { get; set; } = "";
 }
 
 public sealed class GameServer

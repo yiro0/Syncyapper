@@ -1,0 +1,136 @@
+{
+  "Help": [
+    {
+      "Command": "/register",
+      "For": "Everyone",
+      "Pl": "Rejestruje postać (CP i GS opcjonalne). Użyj ponownie, aby dodać kolejną.",
+      "En": "Registers a character (CP and GS optional). Use again to add another."
+    },
+    {
+      "Command": "/signup",
+      "For": "Everyone",
+      "Pl": "Odpowiada na event: Tak lub Nie (tak samo jak przyciski pod eventem).",
+      "En": "Answers an event: Yes or No (same as the buttons under the event)."
+    },
+    {
+      "Command": "/member update",
+      "For": "Everyone",
+      "Pl": "Zmienia dane postaci, np. CP lub GS.",
+      "En": "Changes character details, e.g. CP or GS."
+    },
+    {
+      "Command": "/member view",
+      "For": "Everyone",
+      "Pl": "Pokazuje Twoje postacie.",
+      "En": "Shows your characters."
+    },
+    {
+      "Command": "/member remove",
+      "For": "Everyone",
+      "Pl": "Usuwa jedną z Twoich postaci.",
+      "En": "Removes one of your characters."
+    },
+    {
+      "Command": "/unregister",
+      "For": "Everyone",
+      "Pl": "Wypisuje Cię z bota i z otwartych eventów.",
+      "En": "Opts you out of the bot and leaves open events."
+    },
+    {
+      "Command": "/help",
+      "For": "Everyone",
+      "Pl": "Pokazuje tę pomoc.",
+      "En": "Shows this help."
+    },
+    {
+      "Command": "/ping",
+      "For": "Everyone",
+      "Pl": "Sprawdza, czy bot działa.",
+      "En": "Checks if the bot is alive."
+    },
+    {
+      "Command": "/event create",
+      "For": "Lead",
+      "Pl": "Tworzy event i publikuje zapisy.",
+      "En": "Creates an event and posts its sign-up."
+    },
+    {
+      "Command": "/event list",
+      "For": "Lead",
+      "Pl": "Pokazuje otwarte eventy.",
+      "En": "Lists open events."
+    },
+    {
+      "Command": "/event close",
+      "For": "Lead",
+      "Pl": "Zamyka zapisy.",
+      "En": "Closes sign-ups."
+    },
+    {
+      "Command": "/event reopen",
+      "For": "Lead",
+      "Pl": "Otwiera zapisy ponownie.",
+      "En": "Opens sign-ups again."
+    },
+    {
+      "Command": "/event cancel",
+      "For": "Lead",
+      "Pl": "Odwołuje event.",
+      "En": "Cancels an event."
+    },
+    {
+      "Command": "/event ping",
+      "For": "Lead",
+      "Pl": "Pinguje wybraną grupę osób.",
+      "En": "Pings a chosen group of people."
+    },
+    {
+      "Command": "/event takeover",
+      "For": "Lead",
+      "Pl": "Przejmuje prowadzenie eventu.",
+      "En": "Makes you the Lead of an event."
+    },
+    {
+      "Command": "/party assign",
+      "For": "Lead",
+      "Pl": "Przydziela osobę do miejsca w party (zajęte miejsce = zamiana).",
+      "En": "Puts a person in a party slot (taken slot = swap)."
+    },
+    {
+      "Command": "/party unassign",
+      "For": "Lead",
+      "Pl": "Zdejmuje osobę z miejsca w party.",
+      "En": "Takes a person out of their party slot."
+    },
+    {
+      "Command": "/party clear",
+      "For": "Lead",
+      "Pl": "Czyści wszystkie party.",
+      "En": "Clears all parties."
+    },
+    {
+      "Command": "/party settle",
+      "For": "Lead",
+      "Pl": "Zatwierdza party i powiadamia graczy o miejscach.",
+      "En": "Finalizes parties and tells people their spots."
+    },
+    {
+      "Command": "/party view",
+      "For": "Lead",
+      "Pl": "Pokazuje party.",
+      "En": "Shows the parties."
+    },
+    {
+      "Command": "/reminders",
+      "For": "Lead",
+      "Pl": "Pokazuje lub zmienia automatyczne przypomnienia.",
+      "En": "Shows or changes automatic reminders."
+    },
+    {
+      "Command": "/setup",
+      "For": "Admin",
+      "Pl": "Ustawia role, kanały i logi.",
+      "En": "Sets roles, channels and logs."
+    }
+  ]
+}

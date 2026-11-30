@@ -108,6 +108,20 @@ public sealed class MemberService(
         return picked;
     }
 
+    /// <summary>Forgets a character's CP and GS. Their old values aren't written to the log.</summary>
+    public async Task<Result<Character>> HideStatsAsync(ulong guildId, ulong userId, int? characterId)
+    {
+        var picked = await PickAsync(guildId, userId, characterId);
+        if (!picked.Ok) return picked;
+
+        picked.Value!.CombatPower = null;
+        picked.Value.GearScore = null;
+        picked.Value.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        await audit.VerboseAsync(guildId, userId, "stats-hidden", details: picked.Value.FullName);
+        return picked;
+    }
+
     public async Task<Result<Character>> RemoveCharacterAsync(ulong guildId, ulong userId, int characterId)
     {
         var picked = await PickAsync(guildId, userId, characterId);
@@ -121,7 +135,7 @@ public sealed class MemberService(
         var signedUp = await db.Signups.AnyAsync(s =>
             s.CharacterId == character.Id && s.Status != SignupStatus.Declined && s.Event.Status == EventStatus.Open);
         if (signedUp)
-            return Result<Character>.Fail($"**{character.FullName}** is signed up for an open event. Switch the character there or withdraw first.");
+            return Result<Character>.Fail($"**{character.FullName}** is signed up for an open event. Switch the character there or answer No first.");
 
         if (character.IsDefault) MakeDefault(character.Member, others[0]);
         character.IsRemoved = true;
@@ -186,8 +200,8 @@ public sealed class MemberService(
     {
         var p = profile.Value;
 
-        if (requireAll && (string.IsNullOrWhiteSpace(input.CharacterName) || input.Class is null || input.CombatPower is null || input.GearScore is null))
-            return "All fields are required.";
+        if (requireAll && (string.IsNullOrWhiteSpace(input.CharacterName) || input.Class is null))
+            return "Character name and class are required.";
 
         if (requireAll && servers.All.Count > 0 && string.IsNullOrWhiteSpace(input.Server))
             return "Pick your game server.";
@@ -223,5 +237,7 @@ public sealed class MemberService(
         if (input.GearScore is { } gs) c.GearScore = gs;
     }
 
-    private static string Describe(Character c) => $"{c.FullName} / {c.Class} / CP {CombatPower.Format(c.CombatPower)} / GS {c.GearScore}";
+    private static string Describe(Character c) => $"{c.FullName} / {c.Class}"
+        + (c.CombatPower is { } cp ? $" / CP {CombatPower.Format(cp)}" : "")
+        + (c.GearScore is { } gs ? $" / GS {gs}" : "");
 }

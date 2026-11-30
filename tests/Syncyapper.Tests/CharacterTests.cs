@@ -22,7 +22,7 @@ public sealed class CharacterTests : IDisposable
     private async Task<SanctuaryEvent> Event() =>
         (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "A", "<t:1795871220>", null, 9)).Value!;
 
-    private Task<Result<SanctuaryEvent>> Respond(SanctuaryEvent ev, SignupStatus? status, int? character = null) =>
+    private Task<Result<SanctuaryEvent>> Respond(SanctuaryEvent ev, SignupStatus status, int? character = null) =>
         _t.EventsSvc().RespondAsync(TestDb.Guild, ev.Id, Alice, status, character);
 
     private async Task<string[]> Names() =>
@@ -49,6 +49,56 @@ public sealed class CharacterTests : IDisposable
     {
         Assert.False((await Register("Yiro", typed)).Ok);
         Assert.Empty(_t.Db.Characters);
+    }
+
+    [Fact]
+    public async Task Cp_and_gs_are_optional_but_the_rest_is_required()
+    {
+        var svc = _t.Members();
+
+        Assert.False((await svc.RegisterAsync(TestDb.Guild, Alice, new ProfileInput(null, "Cleric", null, null, "Siel"))).Ok);
+        Assert.False((await svc.RegisterAsync(TestDb.Guild, Alice, new ProfileInput("One", null, null, null, "Siel"))).Ok);
+        Assert.False((await svc.RegisterAsync(TestDb.Guild, Alice, new ProfileInput("One", "Cleric", null, null))).Ok);
+
+        var r = await svc.RegisterAsync(TestDb.Guild, Alice, new ProfileInput("One", "Cleric", null, null, "Siel"));
+        Assert.True(r.Ok, r.Error);
+        Assert.Equal((null, null), (r.Value!.CombatPower, r.Value.GearScore));
+    }
+
+    [Fact]
+    public async Task Private_stats_are_not_shown_on_the_post_or_in_the_log()
+    {
+        await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("One", "Cleric", null, null, "Siel"));
+        var ev = await Event();
+        await Respond(ev, SignupStatus.SignedUp);
+
+        Assert.DoesNotContain("CP", string.Join("\n", _t.Board().BuildEmbed(ev).Fields.Select(f => f.Value)));
+        Assert.DoesNotContain(_t.Db.AuditEntries.ToList(), a => a.Details?.Contains("CP") == true || a.Details?.Contains("GS") == true);
+    }
+
+    [Fact]
+    public async Task Hiding_stats_removes_them_without_logging_their_values()
+    {
+        var svc = _t.Members();
+        await svc.RegisterAsync(TestDb.Guild, Alice, new ProfileInput("One", "Cleric", 1234, 567, "Siel"));
+        _t.Db.AuditEntries.RemoveRange(_t.Db.AuditEntries);
+        await _t.Db.SaveChangesAsync();
+
+        var r = await svc.HideStatsAsync(TestDb.Guild, Alice, null);
+
+        Assert.True(r.Ok, r.Error);
+        Assert.Equal((null, null), (r.Value!.CombatPower, r.Value.GearScore));
+        Assert.DoesNotContain(_t.Db.AuditEntries.ToList(), a => a.Details?.Contains("1.2k") == true || a.Details?.Contains("567") == true);
+    }
+
+    [Fact]
+    public async Task Hiding_stats_only_works_on_own_characters()
+    {
+        await Register("One");
+        var bobs = (await Register("Bobs", user: Bob)).Value!;
+
+        Assert.False((await _t.Members().HideStatsAsync(TestDb.Guild, Alice, bobs.Id)).Ok);
+        Assert.Equal(100, bobs.CombatPower);
     }
 
     [Fact]

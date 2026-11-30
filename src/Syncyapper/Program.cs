@@ -20,10 +20,7 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
     ContentRootPath = AppContext.BaseDirectory
 });
 
-builder.Configuration
-    .AddJsonFile("appsettings.Local.json", optional: true)
-    .AddUserSecrets<Program>(optional: true)
-    .AddEnvironmentVariables("SYNCY_");
+builder.Configuration.AddBotSources();
 
 builder.Services.AddSerilog(cfg => cfg.ReadFrom.Configuration(builder.Configuration));
 
@@ -42,6 +39,8 @@ builder.Services.AddScoped<EventBoard>();
 builder.Services.AddScoped<PartyService>();
 builder.Services.Configure<List<GameServer>>(builder.Configuration.GetSection("GameServers"));
 builder.Services.AddSingleton<GameServers>();
+builder.Services.AddSingleton<ClassIcons>();
+builder.Services.Configure<List<HelpLine>>(builder.Configuration.GetSection("Help"));
 
 var connectionString = builder.Configuration.GetConnectionString("Default");
 if (string.IsNullOrWhiteSpace(connectionString))
@@ -50,15 +49,20 @@ builder.Services.AddDbContext<BotDbContext>(o => o.UseSqlite(connectionString));
 
 builder.Services.AddSingleton(new DiscordSocketClient(new DiscordSocketConfig
 {
-    GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMembers,
-    AlwaysDownloadUsers = false,
+    GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMembers | GatewayIntents.GuildVoiceStates,
+    AlwaysDownloadUsers = true,
     LogLevel = LogSeverity.Info
 }));
 builder.Services.AddSingleton(sp => new InteractionService(
     sp.GetRequiredService<DiscordSocketClient>(),
     new InteractionServiceConfig { UseCompiledLambda = true, LogLevel = LogSeverity.Info }));
 
+builder.Services.Configure<ReminderOptions>(builder.Configuration.GetSection("Reminders"));
+builder.Services.AddSingleton<INotifier, DiscordNotifier>();
+builder.Services.AddScoped<ReminderService>();
+builder.Services.AddScoped<ReminderSettingsService>();
 builder.Services.AddHostedService<BotService>();
+builder.Services.AddHostedService<ReminderWorker>();
 
 var host = builder.Build();
 
@@ -71,6 +75,7 @@ using (var scope = host.Services.CreateScope())
         scope.ServiceProvider.GetRequiredService<IOptions<AuditLogOptions>>().Value);
     var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     log.LogInformation("Config and logs folder: {Folder}", builder.Environment.ContentRootPath);
+    log.LogInformation("Bot token comes from: {Source}", BotConfig.SourceOf(builder.Configuration, "Bot:Token"));
     log.LogInformation("Database: {Path}", Path.GetFullPath(db.Database.GetDbConnection().DataSource));
 }
 

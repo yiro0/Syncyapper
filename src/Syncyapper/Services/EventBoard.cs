@@ -8,19 +8,21 @@ using Syncyapper.Data;
 namespace Syncyapper.Services;
 
 /// <summary>Renders an event's sign-up post (embed + buttons) and keeps the posted message in sync.</summary>
-public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<SanctuaryOptions> sanctuary, ILogger<EventBoard> logger)
+public sealed class EventBoard(DiscordSocketClient client, ClassIcons icons, IOptionsSnapshot<SanctuaryOptions> sanctuary, ILogger<EventBoard> logger)
 {
     private const int DiscordMaxFields = 25;
     private const int DiscordFieldMax = 1024;
     private const int DiscordEmbedMax = 6000;
 
     public const string ButtonPrefix = "evt";
+    public const string YesAction = "in";
+    public const string NoAction = "out";
 
     public static string ButtonId(int eventId, string action) => $"{ButtonPrefix}:{eventId}:{action}";
 
     private IReadOnlyList<PartyTemplate> Layout => sanctuary.Value.Parties;
 
-    /// <summary>The public sign-up post: parties, unassigned, tentative, declined.</summary>
+    /// <summary>The public sign-up post: parties, unassigned, no.</summary>
     public Embed BuildEmbed(SanctuaryEvent ev)
     {
         foreach (var detailed in new[] { true, false })
@@ -30,13 +32,12 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
             AddPartyFields(eb, active, detailed, inline: true, reserve: 3);
 
             var unplaced = active.Where(s => !IsPlaced(s)).ToList();
-            AddListField(eb, "Signed up – unassigned", unplaced.Where(s => s.Status == SignupStatus.SignedUp), detailed);
-            AddListField(eb, "Tentative – unassigned", unplaced.Where(s => s.Status == SignupStatus.Tentative), detailed);
-            AddListField(eb, "Declined", Registered(ev).Where(s => s.Status == SignupStatus.Declined), detailed: false);
+            AddListField(eb, "Yes – unassigned", unplaced, detailed);
+            AddListField(eb, "No", Registered(ev).Where(s => s.Status == SignupStatus.Declined), detailed: false);
 
             var counts = Registered(ev).GroupBy(s => s.Status).ToDictionary(g => g.Key, g => g.Count());
-            eb.WithFooter($"Event #{ev.Id} • {counts.GetValueOrDefault(SignupStatus.SignedUp)} signed up • "
-                        + $"{counts.GetValueOrDefault(SignupStatus.Tentative)} tentative • {counts.GetValueOrDefault(SignupStatus.Declined)} declined");
+            eb.WithFooter($"Event #{ev.Id} • {counts.GetValueOrDefault(SignupStatus.SignedUp)} yes • {counts.GetValueOrDefault(SignupStatus.Declined)} no"
+                        + (ev.SettledAtUtc is null ? "" : " • parties settled"));
 
             if (eb.Length <= DiscordEmbedMax || !detailed) return Fit(eb).Build();
         }
@@ -63,10 +64,8 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
     {
         var open = ev.Status == EventStatus.Open;
         return new ComponentBuilder()
-            .WithButton("Sign up", ButtonId(ev.Id, "in"), ButtonStyle.Success, disabled: !open)
-            .WithButton("Tentative", ButtonId(ev.Id, "maybe"), ButtonStyle.Primary, disabled: !open)
-            .WithButton("Decline", ButtonId(ev.Id, "out"), ButtonStyle.Danger, disabled: !open)
-            .WithButton("Withdraw", ButtonId(ev.Id, "withdraw"), ButtonStyle.Secondary, disabled: !open)
+            .WithButton("Yes", ButtonId(ev.Id, YesAction), ButtonStyle.Success, disabled: !open)
+            .WithButton("No", ButtonId(ev.Id, NoAction), ButtonStyle.Danger, disabled: !open)
             .Build();
     }
 
@@ -120,19 +119,18 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
         }
     }
 
-    private static void AddListField(EmbedBuilder eb, string title, IEnumerable<Signup> signups, bool detailed)
+    private void AddListField(EmbedBuilder eb, string title, IEnumerable<Signup> signups, bool detailed)
     {
         var list = signups.OrderBy(s => s.SignedAtUtc).ToList();
         eb.AddField($"{title} ({list.Count})", Truncate(list.Count == 0 ? "—" : string.Join("\n", list.Select(s => Line(s, detailed)))));
     }
 
-    private static string Line(Signup s, bool detailed)
+    private string Line(Signup s, bool detailed)
     {
         var c = s.Character;
-        var tentative = s.Status == SignupStatus.Tentative ? " *(tentative)*" : "";
         return detailed
-            ? $"<@{s.Member.DiscordUserId}> {c.FullName} · {c.Class} · CP {CombatPower.Format(c.CombatPower)}{tentative}"
-            : $"{c.FullName} ({c.Class}){tentative}";
+            ? $"<@{s.Member.DiscordUserId}> {c.FullName} · {icons.Label(c.Class)}{CombatPower.Suffix(c.CombatPower)}"
+            : $"{c.FullName} ({icons.Label(c.Class)})";
     }
 
     private static List<Signup> Registered(SanctuaryEvent ev) => ev.Signups.Where(s => s.Member.IsRegistered).ToList();
@@ -148,7 +146,7 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
         {
             var longest = eb.Fields.MaxBy(f => f.Value.ToString()!.Length)!;
             var v = longest.Value.ToString()!;
-            longest.Value = v[..(v.Length / 2)] + "\n…";
+            longest.Value = Cut(v, v.Length / 2);
         }
         return eb;
     }
@@ -160,5 +158,12 @@ public sealed class EventBoard(DiscordSocketClient client, IOptionsSnapshot<Sanc
         _ => ""
     };
 
-    private static string Truncate(string s) => s.Length <= DiscordFieldMax ? s : s[..(DiscordFieldMax - 2)] + "\n…";
+    private static string Truncate(string s) => s.Length <= DiscordFieldMax ? s : Cut(s, DiscordFieldMax - 2);
+
+    /// <summary>Drops whole lines from the end until the text fits, so mentions and icons stay intact.</summary>
+    private static string Cut(string s, int max)
+    {
+        var end = s.LastIndexOf('\n', max);
+        return end <= 0 ? "…" : s[..end] + "\n…";
+    }
 }

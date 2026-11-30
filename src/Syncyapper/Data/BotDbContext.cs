@@ -9,6 +9,8 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
     public DbSet<SanctuaryEvent> Events => Set<SanctuaryEvent>();
     public DbSet<Signup> Signups => Set<Signup>();
     public DbSet<GuildSettings> GuildSettings => Set<GuildSettings>();
+    public DbSet<SentReminder> SentReminders => Set<SentReminder>();
+    public DbSet<PingMessage> PingMessages => Set<PingMessage>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -27,6 +29,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
         {
             e.ToTable("Events");
             e.Property(x => x.Status).HasConversion<string>();
+            e.Property(x => x.Reminders).HasConversion<string>();
             e.HasIndex(x => new { x.GuildId, x.StartsAtUtc });
         });
 
@@ -44,6 +47,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
             e.HasKey(g => g.GuildId);
             e.Property(g => g.GuildId).ValueGeneratedNever();
             e.Property(g => g.Logging).HasConversion<string>();
+            e.Property(g => g.Reminders).HasConversion<string>().HasDefaultValue(ReminderPreset.Default);
             e.HasMany(g => g.Roles).WithOne().HasForeignKey(r => r.GuildId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -52,6 +56,17 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
             e.ToTable("GuildRoles");
             e.HasKey(r => new { r.GuildId, r.RoleId, r.Kind });
             e.Property(r => r.Kind).HasConversion<string>();
+        });
+
+        b.Entity<SentReminder>(e =>
+        {
+            e.HasKey(s => new { s.EventId, s.Rule, s.DueAtUtc });
+            e.HasOne<SanctuaryEvent>().WithMany().HasForeignKey(s => s.EventId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PingMessage>(e =>
+        {
+            e.HasOne<SanctuaryEvent>().WithMany().HasForeignKey(p => p.EventId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<AuditEntry>(e =>
