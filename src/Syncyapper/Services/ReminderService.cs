@@ -93,6 +93,19 @@ public sealed class ReminderService(
         return Result<int>.Success(users.Count);
     }
 
+    /// <summary>Tells one person something about an event privately, or in its channel if their DMs are closed.</summary>
+    public Task TellAsync(SanctuaryEvent ev, ulong userId, string text) =>
+        DirectAsync(ev, $"tell-{userId}", ev.ChannelId, [(userId, $"{Headline(ev)}\n{text}")]);
+
+    /// <summary>Pings everyone who said Yes or hasn't answered about the event's new time.</summary>
+    public async Task AnnounceRescheduleAsync(SanctuaryEvent ev, DateTime before)
+    {
+        var users = Present(ev, [.. Yes(ev).Select(UserId), .. await NoReactionAsync(ev)]);
+        if (users.Count == 0) return;
+        await ReplaceAsync(ev, "reschedule", ev.ChannelId,
+            Pings($"{Headline(ev)}\nMoved from {Full(before)} to {Full(ev.StartsAtUtc)}. Please check your answer.", [("", users)]));
+    }
+
     private async Task RemindAsync(SanctuaryEvent ev, GuildSettings? settings)
     {
         var due = new List<ReminderRule>();
@@ -243,8 +256,9 @@ public sealed class ReminderService(
 
     private static string Headline(SanctuaryEvent ev) => $"**{ev.Sanctuary}** starts {Relative(ev.StartsAtUtc)} {EventBoard.Jump(ev)}";
 
-    private static string Relative(DateTime utc) =>
-        $"<t:{new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds()}:R>";
+    private static string Relative(DateTime utc) => $"<t:{Unix(utc)}:R>";
+    private static string Full(DateTime utc) => $"<t:{Unix(utc)}:F>";
+    private static long Unix(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds();
 
     /// <summary>Sends private messages. Those who can't get one are pinged in the channel instead.</summary>
     private async Task DirectAsync(SanctuaryEvent ev, string kind, ulong fallbackChannel, IEnumerable<(ulong User, string Text)> messages)

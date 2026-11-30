@@ -62,6 +62,12 @@ public sealed class SanctuaryEvent
     public string? Note { get; set; }
     public EventStatus Status { get; set; } = EventStatus.Open;
 
+    /// <summary>Closed by the bot at the closing time, not by a Lead.</summary>
+    public bool ClosedAutomatically { get; set; }
+
+    /// <summary>Last time a Lead reopened sign-ups.</summary>
+    public DateTime? ReopenedAtUtc { get; set; }
+
     public ulong ChannelId { get; set; }
     public ulong MessageId { get; set; }
 

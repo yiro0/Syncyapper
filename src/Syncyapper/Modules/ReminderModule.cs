@@ -13,7 +13,7 @@ public sealed class ReminderModule(ReminderSettingsService reminders) : Interact
     public async Task Reminders(
         [Summary("preset", "Which reminders to send")] ReminderPreset? preset = null,
         [Summary("custom", "Your own times, e.g. yes 1d channel; going 10m dm unless-voice")] string? custom = null,
-        [Summary("event", "Only this event (default: whole server)"), Autocomplete(typeof(OpenEventAutocomplete))] int? eventId = null)
+        [Summary("event", "Only this event (default: whole server)"), Autocomplete(typeof(ManagedEventAutocomplete))] int? eventId = null)
     {
         var guildId = Context.Interaction.GuildId!.Value;
         if (custom is not null) preset ??= ReminderPreset.Custom;

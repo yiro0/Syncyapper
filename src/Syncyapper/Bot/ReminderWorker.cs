@@ -8,7 +8,7 @@ using Syncyapper.Services;
 
 namespace Syncyapper.Bot;
 
-/// <summary>Checks regularly whether any reminder is due.</summary>
+/// <summary>Checks regularly whether sign-ups should close or any reminder is due.</summary>
 public sealed class ReminderWorker(
     DiscordSocketClient client,
     IServiceScopeFactory scopes,
@@ -24,15 +24,29 @@ public sealed class ReminderWorker(
         while (await timer.WaitForNextTickAsync(ct))
         {
             if (client.ConnectionState != ConnectionState.Connected) continue;
-            try
-            {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<ReminderService>().RunAsync();
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Reminder check failed");
-            }
+            await Safely("Closing sign-ups", CloseDue);
+            await Safely("Reminder check", s => s.GetRequiredService<ReminderService>().RunAsync());
+        }
+    }
+
+    private async Task CloseDue(IServiceProvider services)
+    {
+        var closed = await services.GetRequiredService<EventService>()
+            .CloseDueAsync(id => client.GetGuild(id) is not null, client.CurrentUser.Id);
+        var board = services.GetRequiredService<EventBoard>();
+        foreach (var ev in closed) await board.RefreshAsync(ev);
+    }
+
+    private async Task Safely(string what, Func<IServiceProvider, Task> step)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await step(scope.ServiceProvider);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "{What} failed", what);
         }
     }
 }

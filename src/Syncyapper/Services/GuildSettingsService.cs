@@ -11,13 +11,16 @@ public sealed record SetupInput(
     ulong? SignupChannel = null,
     ulong? LogChannel = null,
     LogLevelSetting? Logging = null,
-    ulong? VoiceChannel = null);
+    ulong? VoiceChannel = null,
+    int? CloseMinutes = null);
 
 /// <summary>Per-server settings: roles, channels and logging.</summary>
-public sealed class GuildSettingsService(BotDbContext db, AuditLog audit, IOptionsSnapshot<AuditLogOptions> defaults)
+public sealed class GuildSettingsService(BotDbContext db, AuditLog audit, IOptionsSnapshot<AuditLogOptions> defaults, IOptionsSnapshot<EventOptions> events)
 {
     public Task<GuildSettings?> GetAsync(ulong guildId) =>
         db.GuildSettings.Include(g => g.Roles).FirstOrDefaultAsync(g => g.GuildId == guildId);
+
+    public int CloseMinutesBefore(GuildSettings? settings) => settings?.CloseMinutesBefore ?? events.Value.CloseMinutesBefore;
 
     /// <summary>True if any of the roles has the given access in this server. Leads also count as members.</summary>
     public async Task<bool> HasAccessAsync(ulong guildId, IEnumerable<ulong> roleIds, RoleKind kind)
@@ -32,6 +35,9 @@ public sealed class GuildSettingsService(BotDbContext db, AuditLog audit, IOptio
     {
         if (input.AddLeadRole == guildId)
             return Result<GuildSettings>.Fail("@everyone can't be a Lead role.");
+
+        if (input.CloseMinutes is { } minutes && (minutes < 0 || minutes > events.Value.CloseMinutesMax))
+            return Result<GuildSettings>.Fail($"Closing time must be 0–{events.Value.CloseMinutesMax} minutes before the start.");
 
         var settings = await GetAsync(guildId);
         if (input.RemoveRole is { } unknown && settings?.Roles.Any(r => r.RoleId == unknown) != true)
@@ -49,6 +55,7 @@ public sealed class GuildSettingsService(BotDbContext db, AuditLog audit, IOptio
         if (input.SignupChannel is { } signup) settings.SignupChannelId = signup;
         if (input.VoiceChannel is { } voice) settings.VoiceChannelId = voice;
         if (input.LogChannel is { } log) settings.LogChannelId = log;
+        if (input.CloseMinutes is { } close) settings.CloseMinutesBefore = close;
         if (input.Logging is { } level) settings.Logging = level;
         await db.SaveChangesAsync();
 

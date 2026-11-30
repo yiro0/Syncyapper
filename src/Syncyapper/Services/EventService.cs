@@ -27,6 +27,28 @@ public sealed class EventService(
             .OrderBy(e => e.StartsAtUtc)
             .ToListAsync();
 
+    /// <summary>Events a Lead may still work on: open and closed ones, next first, then recently started ones.</summary>
+    public async Task<List<SanctuaryEvent>> ListManagedAsync(ulong guildId)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        return (await RecentAsync(guildId, EventStatus.Open, EventStatus.Closed))
+            .OrderBy(e => e.StartsAtUtc <= now)
+            .ThenBy(e => e.StartsAtUtc > now ? e.StartsAtUtc - now : now - e.StartsAtUtc)
+            .ToList();
+    }
+
+    public async Task<List<SanctuaryEvent>> ListReopenableAsync(ulong guildId) =>
+        (await RecentAsync(guildId, EventStatus.Closed, EventStatus.Cancelled)).OrderBy(e => e.StartsAtUtc).ToList();
+
+    private Task<List<SanctuaryEvent>> RecentAsync(ulong guildId, params EventStatus[] statuses)
+    {
+        var from = clock.GetUtcNow().UtcDateTime.AddDays(-Opt.ManageDaysAfterStart);
+        return db.Events
+            .Include(e => e.Signups)
+            .Where(e => e.GuildId == guildId && statuses.Contains(e.Status) && e.StartsAtUtc >= from)
+            .ToListAsync();
+    }
+
     public async Task<Result<SanctuaryEvent>> CreateAsync(ulong guildId, ulong leadId, string sanctuary, string startsAt, string? note, ulong channelId, ulong? voiceChannelId = null)
     {
         sanctuary = sanctuary.Trim();
@@ -84,28 +106,118 @@ public sealed class EventService(
             return Result<SanctuaryEvent>.Fail("That isn't one of your characters. Pick one from the list.");
 
         var signup = ev.Signups.FirstOrDefault(s => s.MemberId == member.Id);
-        if (signup is null)
-        {
-            ev.Signups.Add(new Signup { Member = member, Character = picked ?? fallback, Status = status, SignedAtUtc = clock.GetUtcNow().UtcDateTime });
-        }
-        else
-        {
-            var character = picked ?? (signup.Character.IsRemoved ? fallback : signup.Character);
-            if (signup.Status == status && signup.Character == character) return AlreadyAnswered(status);
-            if (signup.PartyIndex is not null && (character.Class != signup.Character.Class || status == SignupStatus.Declined))
-            {
-                signup.PartyIndex = null;
-                signup.SlotIndex = null;
-                ev.PartiesChangedAtUtc = clock.GetUtcNow().UtcDateTime;
-            }
-            signup.Character = character;
-            signup.Status = status;
-            signup.SignedAtUtc = clock.GetUtcNow().UtcDateTime;
-        }
+        var character = picked ?? (signup is null or { Character.IsRemoved: true } ? fallback : signup.Character);
+        if (signup?.Status == status && signup.Character == character) return AlreadyAnswered(status);
+        SetAnswer(ev, member, signup, status, character);
         await db.SaveChangesAsync();
 
         await audit.BasicAsync(guildId, userId, $"signup-{status.ToString().ToLowerInvariant()}", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    /// <summary>A Lead signs someone up, also when sign-ups are closed.</summary>
+    public async Task<Result<SanctuaryEvent>> AddAsync(ulong guildId, int eventId, ulong leadId, ulong userId, int? characterId, bool evenIfNo)
+    {
+        var ev = await GetAsync(guildId, eventId);
+        if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
+        if (ev.Status == EventStatus.Cancelled) return Result<SanctuaryEvent>.Fail("That event is cancelled.");
+
+        var member = await db.Members.Include(m => m.Characters).FirstOrDefaultAsync(m => m.GuildId == guildId && m.DiscordUserId == userId);
+        if (member is not { IsRegistered: true }) return Result<SanctuaryEvent>.Fail("They need to `/register` first.");
+
+        var signup = ev.Signups.FirstOrDefault(s => s.MemberId == member.Id);
+        if (signup is { Status: SignupStatus.SignedUp }) return Result<SanctuaryEvent>.Fail("They're already signed up.");
+        if (signup is not null && !evenIfNo)
+            return Result<SanctuaryEvent>.Fail("They answered **No**. Use `even_if_no` if they changed their mind.");
+
+        var character = MemberService.Active(member).FirstOrDefault(c => characterId is { } id ? c.Id == id : c.IsDefault);
+        if (character is null) return Result<SanctuaryEvent>.Fail("That isn't one of their characters.");
+
+        SetAnswer(ev, member, signup, SignupStatus.SignedUp, character);
+        await db.SaveChangesAsync();
+        await audit.BasicAsync(guildId, leadId, "event-add", userId, ev.Id, character.FullName);
+        return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    /// <summary>A Lead takes someone off. They count as No, so they aren't reminded.</summary>
+    public async Task<Result<SanctuaryEvent>> RemoveAsync(ulong guildId, int eventId, ulong leadId, ulong userId)
+    {
+        var ev = await GetAsync(guildId, eventId);
+        if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
+
+        var signup = ev.Signups.FirstOrDefault(s => s.Member.DiscordUserId == userId);
+        if (signup is not { Status: SignupStatus.SignedUp }) return Result<SanctuaryEvent>.Fail("They aren't signed up.");
+
+        SetAnswer(ev, signup.Member, signup, SignupStatus.Declined, signup.Character);
+        await db.SaveChangesAsync();
+        await audit.BasicAsync(guildId, leadId, "event-remove", userId, ev.Id);
+        return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    private void SetAnswer(SanctuaryEvent ev, Member member, Signup? signup, SignupStatus status, Character character)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (signup is null)
+        {
+            ev.Signups.Add(new Signup { Member = member, Character = character, Status = status, SignedAtUtc = now });
+            return;
+        }
+        if (signup.PartyIndex is not null && (character.Class != signup.Character.Class || status == SignupStatus.Declined))
+        {
+            signup.PartyIndex = null;
+            signup.SlotIndex = null;
+            ev.PartiesChangedAtUtc = now;
+        }
+        signup.Character = character;
+        signup.Status = status;
+        signup.SignedAtUtc = now;
+    }
+
+    /// <summary>Moves an event to a new time, keeping answers and parties.</summary>
+    public async Task<Result<SanctuaryEvent>> RescheduleAsync(ulong guildId, int eventId, ulong leadId, string startsAt)
+    {
+        var ev = await GetAsync(guildId, eventId);
+        if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
+        if (ev.Status == EventStatus.Cancelled) return Result<SanctuaryEvent>.Fail("That event is cancelled.");
+
+        var parsed = ParseTime(startsAt);
+        if (!parsed.Ok) return Result<SanctuaryEvent>.Fail(parsed.Error!);
+        if (parsed.Value <= clock.GetUtcNow().UtcDateTime) return Result<SanctuaryEvent>.Fail("The new time is in the past.");
+        if (parsed.Value == ev.StartsAtUtc) return Result<SanctuaryEvent>.Fail("The event is already at that time.");
+
+        var before = ev.StartsAtUtc;
+        ev.StartsAtUtc = parsed.Value;
+        if (ev.ClosedAutomatically)
+        {
+            ev.Status = EventStatus.Open;
+            ev.ClosedAutomatically = false;
+        }
+        await db.SaveChangesAsync();
+        await audit.BasicAsync(guildId, leadId, "event-reschedule", eventId: ev.Id, details: $"{before:u} → {ev.StartsAtUtc:u}");
+        return Result<SanctuaryEvent>.Success(ev);
+    }
+
+    /// <summary>Closes members' sign-ups of events that reached their closing time. Returns the ones closed now.</summary>
+    public async Task<List<SanctuaryEvent>> CloseDueAsync(Func<ulong, bool> serves, ulong botId)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        var minutes = await db.GuildSettings.ToDictionaryAsync(g => g.GuildId, g => g.CloseMinutesBefore);
+        var open = await db.Events.Where(e => e.Status == EventStatus.Open).Select(e => new { e.Id, e.GuildId, e.StartsAtUtc, e.ReopenedAtUtc }).ToListAsync();
+
+        var closed = new List<SanctuaryEvent>();
+        foreach (var e in open.Where(e => serves(e.GuildId)))
+        {
+            var closesAt = e.StartsAtUtc.AddMinutes(-(minutes.GetValueOrDefault(e.GuildId) ?? Opt.CloseMinutesBefore));
+            if (closesAt > now || e.ReopenedAtUtc >= closesAt) continue;
+
+            var ev = (await GetAsync(e.GuildId, e.Id))!;
+            ev.Status = EventStatus.Closed;
+            ev.ClosedAutomatically = true;
+            await db.SaveChangesAsync();
+            await audit.BasicAsync(ev.GuildId, botId, "event-closed", eventId: ev.Id);
+            closed.Add(ev);
+        }
+        return closed;
     }
 
     /// <summary>Whether the user could give this answer now, without giving it.</summary>
@@ -172,6 +284,8 @@ public sealed class EventService(
         if (ev.Status == status) return Result<SanctuaryEvent>.Fail($"Event is already {status.ToString().ToLowerInvariant()}.");
 
         ev.Status = status;
+        ev.ClosedAutomatically = false;
+        if (status == EventStatus.Open) ev.ReopenedAtUtc = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
         await audit.BasicAsync(guildId, leadId, $"event-{status.ToString().ToLowerInvariant()}", eventId: ev.Id);
         return Result<SanctuaryEvent>.Success(ev);

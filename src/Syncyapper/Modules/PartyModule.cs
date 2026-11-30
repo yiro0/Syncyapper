@@ -15,7 +15,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
 
     [SlashCommand("assign", "Put a signed-up member into a party slot (swaps if the slot is taken)")]
     public async Task Assign(
-        [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
+        [Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId,
         [Summary("user", "Member to place")] IUser user,
         [Summary("party"), Autocomplete(typeof(PartyNameAutocomplete))] int party,
         [Summary("slot"), Autocomplete(typeof(PartySlotAutocomplete))] int slot)
@@ -39,7 +39,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
 
     [SlashCommand("unassign", "Remove a member from their party slot")]
     public async Task Unassign(
-        [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
+        [Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId,
         [Summary("user")] IUser user)
     {
         var result = await parties.UnassignAsync(GuildId, eventId, Context.User.Id, user.Id);
@@ -52,7 +52,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
     }
 
     [SlashCommand("clear", "Unassign everyone in an event")]
-    public async Task Clear([Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId)
+    public async Task Clear([Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId)
     {
         var result = await parties.ClearAsync(GuildId, eventId, Context.User.Id);
         if (!result.Ok)
@@ -65,7 +65,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
 
     [SlashCommand("settle", "Mark parties as final: everyone in a party is told their spot")]
     public async Task Settle(
-        [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
+        [Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId,
         [Summary("settled", "False = keep arranging")] bool settled = true)
     {
         var result = await parties.SettleAsync(GuildId, eventId, Context.User.Id, settled);
@@ -79,7 +79,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
 
     [SlashCommand("view", "Show parties for an event")]
     public async Task View(
-        [Summary("event"), Autocomplete(typeof(OpenEventAutocomplete))] int eventId,
+        [Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId,
         [Summary("public", "Post it in the channel instead of only to you")] bool isPublic = false)
     {
         var ev = await parties.GetEventAsync(GuildId, eventId);
