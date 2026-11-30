@@ -79,9 +79,11 @@ public sealed class ReminderOptions
     /// <summary>Used instead of LeadPingRepeatMinutes during the last day.</summary>
     public int LeadPingRepeatLastDayMinutes { get; set; } = 180;
 
-    /// <summary>How many times the event's Lead is asked before all Leads are.</summary>
+    /// <summary>How many times the event's Lead is asked to place people.</summary>
     public int EventLeadPings { get; set; } = 2;
-    public int LeadRolePings { get; set; } = 2;
+
+    /// <summary>How many times everyone with a Lead role is pinged after that. 0 = only the event's Lead is ever pinged.</summary>
+    public int LeadRolePings { get; set; }
 
     public int ManualPingCooldownMinutes { get; set; } = 5;
     public int ManualPingMaxLength { get; set; } = 300;

@@ -474,8 +474,26 @@ public sealed class ReminderTests : IDisposable
     }
 
     [Fact]
+    public async Task By_default_only_the_events_own_lead_is_ever_pinged()
+    {
+        await Setup(daysAhead: 20);
+        await _t.Settings().UpdateAsync(TestDb.Guild, Lead, new SetupInput(AddLeadRole: LeadRole, LogChannel: LogChannel));
+        await Yes(Alice);
+        Wait(61);
+        for (var day = 0; day < 8; day++)
+        {
+            await Run();
+            Wait(24 * 60 + 1);
+        }
+
+        Assert.Equal([Lead, Lead], _n.Dms.Select(d => d.User));
+        Assert.DoesNotContain(_n.Posts, p => p.Ping.Roles.Length > 0);
+    }
+
+    [Fact]
     public async Task Silent_lead_is_followed_by_the_lead_role_with_a_take_over_button_and_then_it_stops()
     {
+        _t.Reminder.LeadRolePings = 2;
         await Setup(daysAhead: 20);
         await _t.Settings().UpdateAsync(TestDb.Guild, Lead, new SetupInput(AddLeadRole: LeadRole, LogChannel: LogChannel));
         await Yes(Alice);
@@ -496,6 +514,7 @@ public sealed class ReminderTests : IDisposable
     [Fact]
     public async Task Lead_working_on_parties_starts_the_chain_over()
     {
+        _t.Reminder.LeadRolePings = 2;
         await Setup(daysAhead: 20);
         await _t.Settings().UpdateAsync(TestDb.Guild, Lead, new SetupInput(AddLeadRole: LeadRole));
         await Yes(Alice);
