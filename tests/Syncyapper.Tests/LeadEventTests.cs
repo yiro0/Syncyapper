@@ -205,13 +205,23 @@ public sealed class LeadEventTests : IDisposable
         Assert.Single(_n.Posts);
     }
 
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(48)]
-    public async Task Rescheduling_to_the_past_or_the_same_time_fails(double hours)
+    [Fact]
+    public async Task Rescheduling_to_the_past_fails()
     {
         var ev = await NewEvent(48);
-        Assert.False((await _t.EventsSvc().RescheduleAsync(TestDb.Guild, ev.Id, Lead, In(hours))).Ok);
+        Assert.False((await _t.EventsSvc().RescheduleAsync(TestDb.Guild, ev.Id, Lead, In(-1))).Ok);
+    }
+
+    [Fact]
+    public async Task Rescheduling_to_the_same_time_changes_nothing_but_lets_the_post_be_updated()
+    {
+        var ev = await NewEvent(48);
+
+        var r = await _t.EventsSvc().RescheduleAsync(TestDb.Guild, ev.Id, Lead, In(48));
+
+        Assert.True(r.Ok, r.Error);
+        Assert.Equal(ev.StartsAtUtc, r.Value!.StartsAtUtc);
+        Assert.DoesNotContain(_t.Db.AuditEntries.ToList(), a => a.Action == "event-reschedule");
     }
 
     [Fact]

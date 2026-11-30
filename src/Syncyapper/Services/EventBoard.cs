@@ -1,14 +1,12 @@
 using System.Diagnostics;
 using Discord;
-using Discord.WebSocket;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Syncyapper.Data;
 
 namespace Syncyapper.Services;
 
 /// <summary>Renders an event's sign-up post (embed + buttons) and keeps the posted message in sync.</summary>
-public sealed class EventBoard(DiscordSocketClient client, ClassIcons icons, IOptionsSnapshot<SanctuaryOptions> sanctuary, ILogger<EventBoard> logger)
+public sealed class EventBoard(INotifier notifier, StalePosts stale, ClassIcons icons, IOptionsSnapshot<SanctuaryOptions> sanctuary)
 {
     private const int DiscordMaxFields = 25;
     private const int DiscordFieldMax = 1024;
@@ -69,23 +67,14 @@ public sealed class EventBoard(DiscordSocketClient client, ClassIcons icons, IOp
             .Build();
     }
 
-    /// <summary>Re-renders the posted message. Failures are logged, not thrown (message may be deleted).</summary>
-    public async Task RefreshAsync(SanctuaryEvent ev)
+    /// <summary>Re-renders the posted message. False = the post still shows old data (retried later if that can help).</summary>
+    public async Task<bool> RefreshAsync(SanctuaryEvent ev)
     {
-        if (ev.MessageId == 0) return;
-        try
-        {
-            if (await client.GetChannelAsync(ev.ChannelId) is not IMessageChannel channel) return;
-            await channel.ModifyMessageAsync(ev.MessageId, m =>
-            {
-                m.Embed = BuildEmbed(ev);
-                m.Components = BuildButtons(ev);
-            });
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Could not refresh post for event {Event}", ev.Id);
-        }
+        if (ev.MessageId == 0) return true;
+        var result = await notifier.EditPostAsync(ev.ChannelId, ev.MessageId, BuildEmbed(ev), BuildButtons(ev));
+        if (result == EditResult.Failed) stale.Add(ev.Id, ev.GuildId);
+        else stale.Remove(ev.Id);
+        return result == EditResult.Done;
     }
 
     private bool IsPlaced(Signup s) => PartyService.IsPlaced(Layout, s);

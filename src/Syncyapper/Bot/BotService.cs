@@ -18,6 +18,7 @@ public sealed class BotService(
     IOptions<BotOptions> options,
     IOptionsMonitor<SanctuaryOptions> sanctuary,
     ClassIcons icons,
+    StalePosts stale,
     ILogger<BotService> logger) : IHostedService
 {
     private readonly BotOptions _opt = options.Value;
@@ -56,6 +57,7 @@ public sealed class BotService(
     {
         logger.LogInformation("Logged in as {User}, serving {Count} server(s)", client.CurrentUser, client.Guilds.Count);
         foreach (var guild in client.Guilds) await RegisterCommands(guild);
+        stale.AddAll();
         _ = Task.Run(LoadIcons);
     }
 
