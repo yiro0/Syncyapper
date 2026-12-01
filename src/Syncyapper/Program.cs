@@ -1,6 +1,7 @@
 ﻿using Discord;
 using Discord.Interactions;
 using Discord.WebSocket;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,7 +14,6 @@ using Syncyapper.Bot;
 using Syncyapper.Data;
 using Syncyapper.Services;
 
-Directory.SetCurrentDirectory(AppContext.BaseDirectory);
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
     Args = args,
@@ -21,6 +21,10 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 });
 
 builder.Configuration.AddBotSources();
+
+var storage = Storage.FolderFor(AppContext.BaseDirectory, builder.Configuration["Storage:Folder"] ?? "");
+Directory.CreateDirectory(storage);
+Directory.SetCurrentDirectory(storage);
 
 builder.Services.AddSerilog(cfg => cfg.ReadFrom.Configuration(builder.Configuration));
 
@@ -47,12 +51,16 @@ builder.Services.Configure<List<HelpLine>>(builder.Configuration.GetSection("Hel
 var connectionString = builder.Configuration.GetConnectionString("Default");
 if (string.IsNullOrWhiteSpace(connectionString))
     throw new InvalidOperationException("ConnectionStrings:Default is missing (appsettings.json not loaded?). Without it SQLite would use a throw-away database.");
+var dataSource = new SqliteConnectionStringBuilder(connectionString).DataSource;
+var moved = !Path.IsPathRooted(dataSource) && Storage.MoveDatabase(Path.Combine(AppContext.BaseDirectory, dataSource), Path.Combine(storage, dataSource));
+Storage.MoveLogs(Path.Combine(AppContext.BaseDirectory, "logs"), Path.Combine(storage, "logs"));
 builder.Services.AddDbContext<BotDbContext>(o => o.UseSqlite(connectionString));
 
 builder.Services.AddSingleton(new DiscordSocketClient(new DiscordSocketConfig
 {
     GatewayIntents = GatewayIntents.Guilds | GatewayIntents.GuildMembers | GatewayIntents.GuildVoiceStates,
     AlwaysDownloadUsers = true,
+    UseInteractionSnowflakeDate = false,
     LogLevel = LogSeverity.Info
 }));
 builder.Services.AddSingleton(sp => new InteractionService(
@@ -76,7 +84,9 @@ using (var scope = host.Services.CreateScope())
         scope.ServiceProvider.GetRequiredService<IOptions<BotOptions>>().Value,
         scope.ServiceProvider.GetRequiredService<IOptions<AuditLogOptions>>().Value);
     var log = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    log.LogInformation("Config and logs folder: {Folder}", builder.Environment.ContentRootPath);
+    log.LogInformation("Config folder: {Folder}", builder.Environment.ContentRootPath);
+    log.LogInformation("Database and logs folder: {Folder}", storage);
+    if (moved) log.LogInformation("The database was moved here from {Folder}", AppContext.BaseDirectory);
     log.LogInformation("Bot token comes from: {Source}", BotConfig.SourceOf(builder.Configuration, "Bot:Token"));
     log.LogInformation("Database: {Path}", Path.GetFullPath(db.Database.GetDbConnection().DataSource));
 }

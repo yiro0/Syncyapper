@@ -1,6 +1,5 @@
 using Discord;
 using Discord.Interactions;
-using Discord.WebSocket;
 using Syncyapper.Data;
 using Syncyapper.Preconditions;
 using Syncyapper.Services;
@@ -15,13 +14,11 @@ public enum SignupChoice
 
 [RequireContext(ContextType.Guild)]
 [RequireMember]
-public sealed class SignupModule(EventService events, MemberService members, EventBoard board, ClassIcons icons) : InteractionModuleBase<SocketInteractionContext>
+public sealed class SignupModule(EventService events, MemberService members, EventBoard board, ClassIcons icons) : BotModule
 {
     private const string CharacterMenu = "character";
     private const string ConfirmNo = "confirm-no";
     private const string KeepAnswer = "keep-answer";
-
-    private ulong GuildId => Context.Interaction.GuildId!.Value;
 
     [SlashCommand("signup", "Answer an event: Yes or No")]
     public Task Signup(
@@ -41,7 +38,7 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
     /// <summary>A button from a post made by an older version: replace the post's buttons with the current ones.</summary>
     private async Task OldButton(int eventId)
     {
-        await RespondAsync("This post was outdated and has been updated. Please answer Yes or No.", ephemeral: true);
+        await FollowupAsync("This post was outdated and has been updated. Please answer Yes or No.", ephemeral: true);
         if (await events.GetAsync(GuildId, eventId) is { } ev) await board.RefreshAsync(ev);
     }
 
@@ -51,12 +48,12 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
         var result = await events.SwitchCharacterAsync(GuildId, eventId, Context.User.Id, int.Parse(picked[0]));
         if (!result.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
 
-        await ReplaceMessage(Answer(result.Value!), await MenuAsync(result.Value!));
-        await board.RefreshAsync(result.Value!);
+        var updated = await board.RefreshAsync(result.Value!);
+        await ReplaceMessage(Answer(result.Value!) + Outdated(updated), await MenuAsync(result.Value!));
     }
 
     private async Task AskNo(int eventId)
@@ -64,11 +61,11 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
         var check = await events.CheckAnswerAsync(GuildId, eventId, Context.User.Id, SignupStatus.Declined);
         if (!check.Ok)
         {
-            await RespondAsync(check.Error, ephemeral: true);
+            await FollowupAsync(check.Error, ephemeral: true);
             return;
         }
 
-        await RespondAsync($"Are you sure you can't make it to **{check.Value!.Sanctuary}**?", ephemeral: true,
+        await FollowupAsync($"Are you sure you can't make it to **{check.Value!.Sanctuary}**?", ephemeral: true,
             components: new ComponentBuilder()
                 .WithButton("I can't", $"{ConfirmNo}:{eventId}", ButtonStyle.Danger)
                 .WithButton("Go back", KeepAnswer, ButtonStyle.Secondary)
@@ -79,8 +76,13 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
     public async Task ConfirmedNo(int eventId)
     {
         var result = await events.RespondAsync(GuildId, eventId, Context.User.Id, SignupStatus.Declined);
-        await ReplaceMessage(result.Ok ? Answer(result.Value!) : result.Error!);
-        if (result.Ok) await board.RefreshAsync(result.Value!);
+        if (!result.Ok)
+        {
+            await ReplaceMessage(result.Error!);
+            return;
+        }
+        var updated = await board.RefreshAsync(result.Value!);
+        await ReplaceMessage(Answer(result.Value!) + Outdated(updated));
     }
 
     [ComponentInteraction(KeepAnswer, ignoreGroupNames: true)]
@@ -88,7 +90,7 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
 
     /// <summary>Replaces the private message the clicked button is on and removes its buttons.</summary>
     private Task ReplaceMessage(string text, MessageComponent? components = null) =>
-        ((SocketMessageComponent)Context.Interaction).UpdateAsync(m =>
+        ModifyOriginalResponseAsync(m =>
         {
             m.Content = text;
             m.Components = components ?? new ComponentBuilder().Build();
@@ -101,13 +103,12 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
         {
             var current = await events.GetAsync(GuildId, eventId);
             var sameAnswer = current is { Status: EventStatus.Open } && Mine(current)?.Status == status;
-            await RespondAsync(result.Error, components: sameAnswer ? await MenuAsync(current!) : null, ephemeral: true);
+            await FollowupAsync(result.Error, components: sameAnswer ? await MenuAsync(current!) : null, ephemeral: true);
             return;
         }
 
-        await RespondAsync(Answer(result.Value!),
-            components: await MenuAsync(result.Value!), ephemeral: true);
-        await board.RefreshAsync(result.Value!);
+        var updated = await board.RefreshAsync(result.Value!);
+        await FollowupAsync(Answer(result.Value!) + Outdated(updated), components: await MenuAsync(result.Value!), ephemeral: true);
     }
 
     private Signup? Mine(SanctuaryEvent ev) => ev.Signups.FirstOrDefault(s => s.Member.DiscordUserId == Context.User.Id);

@@ -21,7 +21,7 @@ Alternatively copy the `Bot` section into `src/Syncyapper/appsettings.Local.json
 dotnet run --project src/Syncyapper
 ```
 
-The SQLite database (`syncyapper.db`) is created/migrated on start. Logs go to the console and `logs/`.
+The SQLite database and the logs (one file per day, kept for 21 days) are in `src/Syncyapper/storage`, which git ignores. A database from an older version is moved there on start. Back up that folder, and don't use `git clean -x`: it deletes ignored files.
 
 5. In every server the bot is in, a server administrator runs `/setup` and picks at least a Lead role and a Member role.
 

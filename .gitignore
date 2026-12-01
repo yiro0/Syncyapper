@@ -58,6 +58,9 @@ nunit-*.xml
 
 # IDE / local
 .idea/
+
+# Database and logs of a bot run from source
+src/Syncyapper/storage/
 *.db
 *.db-shm
 *.db-wal

@@ -7,7 +7,7 @@ namespace Syncyapper.Modules;
 
 [RequireContext(ContextType.Guild)]
 [RequireLead]
-public sealed class ReminderModule(ReminderSettingsService reminders) : InteractionModuleBase<SocketInteractionContext>
+public sealed class ReminderModule(ReminderSettingsService reminders) : BotModule
 {
     [SlashCommand("reminders", "Show or change automatic reminders (no options = show)")]
     public async Task Reminders(
@@ -15,17 +15,16 @@ public sealed class ReminderModule(ReminderSettingsService reminders) : Interact
         [Summary("custom", "Your own times, e.g. yes 1d channel; going 10m dm unless-voice")] string? custom = null,
         [Summary("event", "Only this event (default: whole server)"), Autocomplete(typeof(ManagedEventAutocomplete))] int? eventId = null)
     {
-        var guildId = Context.Interaction.GuildId!.Value;
         if (custom is not null) preset ??= ReminderPreset.Custom;
         if (preset is not null)
         {
-            var result = await reminders.SetAsync(guildId, Context.User.Id, eventId, preset, custom);
+            var result = await reminders.SetAsync(GuildId, Context.User.Id, eventId, preset, custom);
             if (!result.Ok)
             {
-                await RespondAsync(result.Error, ephemeral: true);
+                await FollowupAsync(result.Error, ephemeral: true);
                 return;
             }
         }
-        await RespondAsync($"{await reminders.DescribeAsync(guildId, eventId)}\n\n{ReminderRules.Syntax}", ephemeral: true);
+        await FollowupAsync($"{await reminders.DescribeAsync(GuildId, eventId)}\n\n{ReminderRules.Syntax}", ephemeral: true);
     }
 }

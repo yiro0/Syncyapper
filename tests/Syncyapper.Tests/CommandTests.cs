@@ -50,6 +50,13 @@ public sealed class CommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Every_command_and_click_is_acknowledged_first()
+    {
+        var modules = typeof(BotDbContext).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IInteractionModuleBase).IsAssignableFrom(t));
+        Assert.All(modules, m => Assert.True(typeof(BotModule).IsAssignableFrom(m), m.Name));
+    }
+
+    [Fact]
     public void Help_has_both_languages_for_every_command()
     {
         Assert.All(Help, l => Assert.False(string.IsNullOrWhiteSpace(l.Pl) || string.IsNullOrWhiteSpace(l.En), l.Command));

@@ -9,7 +9,7 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [DefaultMemberPermissions(GuildPermission.Administrator)]
 [RequireAdmin]
-public sealed class SetupModule(GuildSettingsService settings) : InteractionModuleBase<SocketInteractionContext>
+public sealed class SetupModule(GuildSettingsService settings) : BotModule
 {
     [SlashCommand("setup", "Set up the bot for this server (no options = show current settings)")]
     public async Task Setup(
@@ -22,25 +22,24 @@ public sealed class SetupModule(GuildSettingsService settings) : InteractionModu
         [Summary("logging", "How much to log")] LogLevelSetting? logging = null,
         [Summary("close_minutes", "Minutes before the start when members' sign-ups close (0 = at start)")] int? closeMinutes = null)
     {
-        var guildId = Context.Interaction.GuildId!.Value;
         var input = new SetupInput(leadRole?.Id, memberRole?.Id, removeRole?.Id, signupChannel?.Id, logChannel?.Id, logging, voiceChannel?.Id, closeMinutes);
 
         GuildSettings? current;
         if (input == new SetupInput())
         {
-            current = await settings.GetAsync(guildId);
+            current = await settings.GetAsync(GuildId);
         }
         else
         {
-            var result = await settings.UpdateAsync(guildId, Context.User.Id, input);
+            var result = await settings.UpdateAsync(GuildId, Context.User.Id, input);
             if (!result.Ok)
             {
-                await RespondAsync(result.Error, ephemeral: true, allowedMentions: AllowedMentions.None);
+                await FollowupAsync(result.Error, ephemeral: true, allowedMentions: AllowedMentions.None);
                 return;
             }
             current = result.Value;
         }
-        await RespondAsync(embed: Render(current ?? new GuildSettings()), ephemeral: true, allowedMentions: AllowedMentions.None);
+        await FollowupAsync(embed: Render(current ?? new GuildSettings()), ephemeral: true, allowedMentions: AllowedMentions.None);
     }
 
     private Embed Render(GuildSettings s) => new EmbedBuilder()

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using Discord;
 using Discord.Interactions;
@@ -23,6 +24,9 @@ public sealed class BotService(
 {
     private readonly BotOptions _opt = options.Value;
 
+    /// <summary>Servers that already have the commands since the bot started.</summary>
+    private readonly ConcurrentDictionary<ulong, bool> _registered = new();
+
     public async Task StartAsync(CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(_opt.Token))
@@ -38,7 +42,7 @@ public sealed class BotService(
         client.Log += LogDiscord;
         interactions.Log += LogDiscord;
         client.Ready += OnReady;
-        client.JoinedGuild += RegisterCommands;
+        client.JoinedGuild += OnJoinedGuild;
         client.InteractionCreated += OnInteraction;
         interactions.InteractionExecuted += OnInteractionExecuted;
 
@@ -53,12 +57,25 @@ public sealed class BotService(
         await client.LogoutAsync();
     }
 
-    private async Task OnReady()
+    /// <summary>Runs on every new connection, so slow work goes to the background: waiting here holds up the connection.</summary>
+    private Task OnReady()
     {
         logger.LogInformation("Logged in as {User}, serving {Count} server(s)", client.CurrentUser, client.Guilds.Count);
-        foreach (var guild in client.Guilds) await RegisterCommands(guild);
         stale.AddAll();
+        _ = Task.Run(RegisterAllCommands);
         _ = Task.Run(LoadIcons);
+        return Task.CompletedTask;
+    }
+
+    private async Task RegisterAllCommands()
+    {
+        foreach (var guild in client.Guilds.Where(g => !_registered.ContainsKey(g.Id)).ToList()) await RegisterCommands(guild);
+    }
+
+    private Task OnJoinedGuild(SocketGuild guild)
+    {
+        _ = Task.Run(() => RegisterCommands(guild));
+        return Task.CompletedTask;
     }
 
     private async Task LoadIcons()
@@ -78,6 +95,7 @@ public sealed class BotService(
         try
         {
             await interactions.RegisterCommandsToGuildAsync(guild.Id);
+            _registered[guild.Id] = true;
             logger.LogInformation("Commands registered to {Guild} ({GuildId})", guild.Name, guild.Id);
         }
         catch (Exception ex)
@@ -97,7 +115,7 @@ public sealed class BotService(
         {
             logger.LogError(ex, "Interaction failed");
             if (interaction.Type is InteractionType.ApplicationCommand && !interaction.HasResponded)
-                await interaction.RespondAsync("Something went wrong.", ephemeral: true);
+                await Tell(interaction, "Something went wrong.");
         }
     }
 
@@ -119,10 +137,20 @@ public sealed class BotService(
         else
             logger.LogDebug("Command {Command} rejected: {Error} {Reason}", command?.Name, result.Error, result.ErrorReason);
 
-        if (!ctx.Interaction.HasResponded)
-            await ctx.Interaction.RespondAsync(message, ephemeral: true);
-        else
-            await ctx.Interaction.FollowupAsync(message, ephemeral: true);
+        await Tell(ctx.Interaction, message);
+    }
+
+    private async Task Tell(IDiscordInteraction interaction, string message)
+    {
+        try
+        {
+            if (!interaction.HasResponded) await interaction.RespondAsync(message, ephemeral: true);
+            else await interaction.FollowupAsync(message, ephemeral: true);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("Could not answer {User}: {Reason}", interaction.User.Id, ex.Message);
+        }
     }
 
     private Task LogDiscord(LogMessage msg)
