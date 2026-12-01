@@ -9,7 +9,7 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [RequireLead]
 [Group("party", "Party setup for an event")]
-public sealed class PartyModule(PartyService parties, EventBoard board) : BotModule
+public sealed class PartyModule(PartyService parties, EventBoard board, EventPosts posts) : BotModule
 {
     [SlashCommand("assign", "Put a signed-up member into a party slot (swaps if the slot is taken)")]
     public async Task Assign(
@@ -98,7 +98,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : BotMod
     /// <summary>Reply to the Lead and update the public event post.</summary>
     private async Task Done(SanctuaryEvent ev, string text)
     {
-        var updated = await board.RefreshAsync(ev);
+        var updated = await posts.RefreshAsync(ev);
         await FollowupAsync(text + Outdated(updated), embed: board.BuildPartyView(ev), ephemeral: true, allowedMentions: AllowedMentions.None);
     }
 }

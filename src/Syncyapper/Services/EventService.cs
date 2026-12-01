@@ -86,9 +86,18 @@ public sealed class EventService(
         return Result<SanctuaryEvent>.Success(ev);
     }
 
-    public async Task SetMessageAsync(SanctuaryEvent ev, ulong messageId)
+    /// <summary>The event as it is in the database right now, for reading only.</summary>
+    public Task<SanctuaryEvent?> GetFreshAsync(int eventId) =>
+        db.Events.AsNoTrackingWithIdentityResolution()
+            .Include(e => e.Signups).ThenInclude(s => s.Member)
+            .Include(e => e.Signups).ThenInclude(s => s.Character)
+            .FirstOrDefaultAsync(e => e.Id == eventId);
+
+    /// <summary>Remembers where the event's post is.</summary>
+    public async Task SetPostAsync(int eventId, ulong channelId, ulong messageId, PostStyle style)
     {
-        ev.MessageId = messageId;
+        if (await db.Events.FirstOrDefaultAsync(e => e.Id == eventId) is not { } ev) return;
+        (ev.ChannelId, ev.MessageId, ev.PostStyle) = (channelId, messageId, style);
         await db.SaveChangesAsync();
     }
 

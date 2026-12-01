@@ -45,6 +45,20 @@ public sealed class EventOptions
     public int NoteMaxLength { get; set; } = 500;
 }
 
+public sealed class PostOptions
+{
+    /// <summary>How event posts are built. Existing posts are switched over after a restart.</summary>
+    public Data.PostStyle Style { get; set; } = Data.PostStyle.V2;
+
+    /// <summary>Folder for the text copies of events, inside the storage folder. Empty = none.</summary>
+    public string BackupFolder { get; set; } = "";
+
+    /// <summary>Copies that haven't changed for this long are deleted.</summary>
+    public int BackupDays { get; set; } = 60;
+    public int RestoreMaxSignups { get; set; } = 300;
+    public int RestoreMaxBytes { get; set; } = 500_000;
+}
+
 public sealed class ProfileOptions
 {
     /// <summary>How many characters one user can have in a server.</summary>

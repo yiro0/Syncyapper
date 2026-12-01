@@ -242,6 +242,12 @@ namespace Syncyapper.Data.Migrations
                     b.Property<DateTime?>("PartiesChangedAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PostStyle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("V1");
+
                     b.Property<string>("Reminders")
                         .HasColumnType("TEXT");
 

@@ -53,6 +53,13 @@ public enum EventStatus
     Cancelled
 }
 
+/// <summary>V1 = embed, V2 = components. A V2 message can't become V1 again, it has to be sent anew.</summary>
+public enum PostStyle
+{
+    V1,
+    V2
+}
+
 public sealed class SanctuaryEvent
 {
     public int Id { get; set; }
@@ -70,6 +77,7 @@ public sealed class SanctuaryEvent
 
     public ulong ChannelId { get; set; }
     public ulong MessageId { get; set; }
+    public PostStyle PostStyle { get; set; }
 
     /// <summary>Voice channel people meet in. Null = not shown.</summary>
     public ulong? VoiceChannelId { get; set; }

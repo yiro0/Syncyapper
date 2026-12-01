@@ -196,6 +196,11 @@ public sealed class MemberService(
             ? Result<int>.Success(cp)
             : Result<int>.Fail($"Couldn't read combat power `{input}`. Examples: `209.1k`, `209,1`, `209100`.");
 
+    public int MaxCharacters => profile.Value.MaxCharacters;
+
+    /// <summary>What's wrong with the filled in fields, or null.</summary>
+    public string? Check(ProfileInput input) => Validate(input, requireAll: false);
+
     private string? Validate(ProfileInput input, bool requireAll)
     {
         var p = profile.Value;

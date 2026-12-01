@@ -14,7 +14,7 @@ public enum SignupChoice
 
 [RequireContext(ContextType.Guild)]
 [RequireMember]
-public sealed class SignupModule(EventService events, MemberService members, EventBoard board, ClassIcons icons) : BotModule
+public sealed class SignupModule(EventService events, MemberService members, EventPosts posts, ClassIcons icons) : BotModule
 {
     private const string CharacterMenu = "character";
     private const string ConfirmNo = "confirm-no";
@@ -39,7 +39,7 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
     private async Task OldButton(int eventId)
     {
         await FollowupAsync("This post was outdated and has been updated. Please answer Yes or No.", ephemeral: true);
-        if (await events.GetAsync(GuildId, eventId) is { } ev) await board.RefreshAsync(ev);
+        if (await events.GetAsync(GuildId, eventId) is { } ev) await posts.RefreshAsync(ev);
     }
 
     [ComponentInteraction(CharacterMenu + ":*", ignoreGroupNames: true)]
@@ -52,7 +52,7 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
             return;
         }
 
-        var updated = await board.RefreshAsync(result.Value!);
+        var updated = await posts.RefreshAsync(result.Value!);
         await ReplaceMessage(Answer(result.Value!) + Outdated(updated), await MenuAsync(result.Value!));
     }
 
@@ -81,7 +81,7 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
             await ReplaceMessage(result.Error!);
             return;
         }
-        var updated = await board.RefreshAsync(result.Value!);
+        var updated = await posts.RefreshAsync(result.Value!);
         await ReplaceMessage(Answer(result.Value!) + Outdated(updated));
     }
 
@@ -107,7 +107,7 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
             return;
         }
 
-        var updated = await board.RefreshAsync(result.Value!);
+        var updated = await posts.RefreshAsync(result.Value!);
         await FollowupAsync(Answer(result.Value!) + Outdated(updated), components: await MenuAsync(result.Value!), ephemeral: true);
     }
 

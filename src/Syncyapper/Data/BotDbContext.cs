@@ -29,6 +29,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
         {
             e.ToTable("Events");
             e.Property(x => x.Status).HasConversion<string>();
+            e.Property(x => x.PostStyle).HasConversion<string>().HasDefaultValue(PostStyle.V1);
             e.Property(x => x.Reminders).HasConversion<string>();
             e.HasIndex(x => new { x.GuildId, x.StartsAtUtc });
         });
