@@ -137,6 +137,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<ulong?>("SignupChannelId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("TimeZone")
+                        .HasColumnType("TEXT");
+
                     b.Property<ulong?>("VoiceChannelId")
                         .HasColumnType("INTEGER");
 
@@ -162,6 +165,9 @@ namespace Syncyapper.Data.Migrations
 
                     b.Property<DateTime>("RegisteredAtUtc")
                         .HasColumnType("TEXT");
+
+                    b.Property<ulong?>("RegisteredByUserId")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");

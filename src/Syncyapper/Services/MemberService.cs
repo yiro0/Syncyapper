@@ -24,7 +24,19 @@ public sealed class MemberService(
         member.Characters.Where(c => !c.IsRemoved).OrderBy(c => c.Id).ToList();
 
     /// <summary>Adds a character. The first one, or the one a user comes back with, becomes the default.</summary>
-    public async Task<Result<Character>> RegisterAsync(ulong guildId, ulong userId, ProfileInput input)
+    public Task<Result<Character>> RegisterAsync(ulong guildId, ulong userId, ProfileInput input) =>
+        RegisterAsync(guildId, userId, userId, input, evenIfUnregistered: true);
+
+    /// <summary>A Lead registers a character for someone. They're asked for answers only once they use the bot themselves.</summary>
+    public Task<Result<Character>> RegisterForAsync(ulong guildId, ulong leadId, ulong userId, ProfileInput input, bool evenIfUnregistered) =>
+        RegisterAsync(guildId, leadId, userId, input, evenIfUnregistered);
+
+    /// <summary>Everyone registered in a server, by the name of their default character.</summary>
+    public async Task<IReadOnlyList<Member>> ListAsync(ulong guildId) =>
+        (await db.Members.AsNoTracking().Include(m => m.Characters).Where(m => m.GuildId == guildId && m.IsRegistered).ToListAsync())
+        .OrderBy(m => Active(m).FirstOrDefault(c => c.IsDefault)?.Name, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private async Task<Result<Character>> RegisterAsync(ulong guildId, ulong actorId, ulong userId, ProfileInput input, bool evenIfUnregistered)
     {
         var error = Validate(input, requireAll: true);
         if (error is not null) return Result<Character>.Fail(error);
@@ -32,6 +44,10 @@ public sealed class MemberService(
         var existing = await FindAsync(guildId, userId);
         var member = existing ?? new Member { GuildId = guildId, DiscordUserId = userId };
         var joining = existing is not { IsRegistered: true };
+        var self = actorId == userId;
+        if (existing is { IsRegistered: false } && !evenIfUnregistered)
+            return Result<Character>.Fail("⚠️ They used `/unregister`, so they chose not to be signed up or pinged. "
+                + "If they asked you to add them back, use `even_if_unregistered: True`.");
         var tag = servers.Find(input.Server)?.Tag;
 
         var known = member.Characters
@@ -60,12 +76,14 @@ public sealed class MemberService(
             member.IsRegistered = true;
             member.RegisteredAtUtc = now;
         }
+        if (self) member.RegisteredByUserId = null;
+        else if (joining) member.RegisteredByUserId = actorId;
         member.UpdatedAtUtc = now;
         if (existing is null) db.Members.Add(member);
         await db.SaveChangesAsync();
 
         var action = existing is null ? "register" : joining ? "re-register" : "character-add";
-        await audit.BasicAsync(guildId, userId, action, details: Describe(character));
+        await audit.BasicAsync(guildId, actorId, action, self ? null : userId, details: Describe(character));
         return Result<Character>.Success(character);
     }
 
@@ -89,6 +107,7 @@ public sealed class MemberService(
 
         var before = Describe(character);
         Apply(character, input);
+        character.Member.RegisteredByUserId = null;
         character.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
 

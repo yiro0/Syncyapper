@@ -8,6 +8,9 @@ public sealed class Member
     /// <summary>False after /unregister: can't sign up and won't be pinged.</summary>
     public bool IsRegistered { get; set; } = true;
 
+    /// <summary>The Lead who registered them, until they use the bot themselves. They aren't asked for answers until then.</summary>
+    public ulong? RegisteredByUserId { get; set; }
+
     public DateTime RegisteredAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
 

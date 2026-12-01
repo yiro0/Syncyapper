@@ -14,7 +14,7 @@ public enum SignupChoice
 
 [RequireContext(ContextType.Guild)]
 [RequireMember]
-public sealed class SignupModule(EventService events, MemberService members, EventPosts posts, ClassIcons icons) : BotModule
+public sealed class SignupModule(EventService events, MemberService members, EventBoard board, EventPosts posts, ClassIcons icons) : BotModule
 {
     private const string CharacterMenu = "character";
     private const string ConfirmNo = "confirm-no";
@@ -117,7 +117,8 @@ public sealed class SignupModule(EventService events, MemberService members, Eve
     {
         var mine = Mine(ev)!;
         return $"Your answer for **{ev.Sanctuary}**: **{EventService.Label(mine.Status)}**"
-             + (mine.Status == SignupStatus.Declined ? "." : $" as **{mine.Character.FullName}**.");
+             + (mine.Status == SignupStatus.Declined ? "." : $" as **{mine.Character.FullName}**.")
+             + (board.Waitlist(ev).Contains(mine) ? "\nAll places for your class are taken, so you're on the **waitlist**. You won't be pinged unless a place opens up or a Lead puts you in a party." : "");
     }
 
     /// <summary>Asks which character to bring. Null when there's nothing to choose.</summary>

@@ -20,9 +20,10 @@ public sealed class SetupModule(GuildSettingsService settings) : BotModule
         [Summary("log_channel", "Channel for bot logs")] ITextChannel? logChannel = null,
         [Summary("voice_channel", "Voice channel people meet in")] IVoiceChannel? voiceChannel = null,
         [Summary("logging", "How much to log")] LogLevelSetting? logging = null,
-        [Summary("close_minutes", "Minutes before the start when members' sign-ups close (0 = at start)")] int? closeMinutes = null)
+        [Summary("close_minutes", "Minutes before the start when members' sign-ups close (0 = at start)")] int? closeMinutes = null,
+        [Summary("time_zone", "Time zone Leads type event times in, e.g. Europe/Warsaw"), Autocomplete(typeof(TimeZoneAutocomplete))] string? timeZone = null)
     {
-        var input = new SetupInput(leadRole?.Id, memberRole?.Id, removeRole?.Id, signupChannel?.Id, logChannel?.Id, logging, voiceChannel?.Id, closeMinutes);
+        var input = new SetupInput(leadRole?.Id, memberRole?.Id, removeRole?.Id, signupChannel?.Id, logChannel?.Id, logging, voiceChannel?.Id, closeMinutes, timeZone);
 
         GuildSettings? current;
         if (input == new SetupInput())
@@ -51,6 +52,7 @@ public sealed class SetupModule(GuildSettingsService settings) : BotModule
         .AddField("Log channel", Channel(s.LogChannelId, "none"), inline: true)
         .AddField("Logging", s.Logging.ToString(), inline: true)
         .AddField("Sign-ups close", settings.CloseMinutesBefore(s) is var m and > 0 ? $"{m} min before start" : "at start", inline: true)
+        .AddField("Time zone", settings.TimeZone(s), inline: true)
         .Build();
 
     private static string Roles(GuildSettings s, RoleKind kind)

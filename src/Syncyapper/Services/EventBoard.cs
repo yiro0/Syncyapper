@@ -31,10 +31,11 @@ public sealed class EventBoard(ClassIcons icons, IOptionsSnapshot<SanctuaryOptio
         {
             var eb = Header(ev, ev.Sanctuary + StatusSuffix(ev.Status));
             var active = Active(ev);
-            AddPartyFields(eb, active, detailed, reserve: 3);
+            AddPartyFields(eb, active, detailed, reserve: 4);
 
-            var unplaced = active.Where(s => !IsPlaced(s)).ToList();
-            AddListField(eb, "Yes – unassigned", unplaced, detailed);
+            var waitlist = Waitlist(ev);
+            AddListField(eb, "Yes – unassigned", active.Where(s => !IsPlaced(s)).Except(waitlist), detailed);
+            if (waitlist.Count > 0) AddListField(eb, WaitlistTitle, waitlist, detailed);
             AddListField(eb, "No", Registered(ev).Where(s => s.Status == SignupStatus.Declined), detailed: false);
 
             eb.WithFooter(Footer(ev));
@@ -71,6 +72,7 @@ public sealed class EventBoard(ClassIcons icons, IOptionsSnapshot<SanctuaryOptio
     private List<string> Parts(SanctuaryEvent ev, bool detailed)
     {
         var active = Active(ev);
+        var waitlist = Waitlist(ev);
         var parties = Layout.Select((party, p) =>
             $"### {party.Name} ({Filled(active, party, p)}/{party.Slots.Count})\n{string.Join("\n", SlotLines(active, party, p, detailed))}").ToList();
         if (parties.Count > MaxSeparateParties) parties = [string.Join("\n", parties)];
@@ -78,7 +80,8 @@ public sealed class EventBoard(ClassIcons icons, IOptionsSnapshot<SanctuaryOptio
         [
             $"## {ev.Sanctuary}{StatusSuffix(ev.Status)}\n{Description(ev)}",
             .. parties,
-            List("Yes – unassigned", active.Where(s => !IsPlaced(s)), detailed),
+            List("Yes – unassigned", active.Where(s => !IsPlaced(s)).Except(waitlist), detailed),
+            .. waitlist.Count > 0 ? [List(WaitlistTitle, waitlist, detailed)] : Array.Empty<string>(),
             List("No", Registered(ev).Where(s => s.Status == SignupStatus.Declined), detailed: false),
             $"-# {Footer(ev)}"
         ];
@@ -115,6 +118,11 @@ public sealed class EventBoard(ClassIcons icons, IOptionsSnapshot<SanctuaryOptio
             .WithButton("Yes", ButtonId(ev.Id, YesAction), ButtonStyle.Success, disabled: !open)
             .WithButton("No", ButtonId(ev.Id, NoAction), ButtonStyle.Danger, disabled: !open);
     }
+
+    private const string WaitlistTitle = "Waitlist";
+
+    /// <summary>People no free place fits. They aren't pinged unless a Lead places them.</summary>
+    public IReadOnlyList<Signup> Waitlist(SanctuaryEvent ev) => Roster.Plan(sanctuary.Value, ev).Waitlist;
 
     private bool IsPlaced(Signup s) => PartyService.IsPlaced(Layout, s);
 

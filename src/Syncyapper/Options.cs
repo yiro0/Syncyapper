@@ -14,6 +14,9 @@ public sealed class SanctuaryOptions
     public List<string> Classes { get; set; } = [];
     public List<PartyTemplate> Parties { get; set; } = [];
 
+    /// <summary>Slot name → classes that fit it. Used for the waitlist and pings, a Lead can place anyone anywhere.</summary>
+    public Dictionary<string, List<string>> SlotClasses { get; set; } = [];
+
     /// <summary>Class name → icon file in ClassIconFolder.</summary>
     public Dictionary<string, string> ClassIcons { get; set; } = [];
 
@@ -23,8 +26,11 @@ public sealed class SanctuaryOptions
 
 public sealed class EventOptions
 {
-    /// <summary>IANA or Windows time zone id that Leads type event times in, e.g. "Europe/Warsaw".</summary>
+    /// <summary>IANA or Windows time zone id that Leads type event times in, unless the server sets its own.</summary>
     public string TimeZone { get; set; } = "UTC";
+
+    /// <summary>Time zones suggested in /setup. Any other valid one can be typed.</summary>
+    public List<string> TimeZones { get; set; } = [];
 
     /// <summary>Format Leads type event times in.</summary>
     public string DateTimeFormat { get; set; } = "yyyy-MM-dd HH:mm";
@@ -63,6 +69,9 @@ public sealed class ProfileOptions
 {
     /// <summary>How many characters one user can have in a server.</summary>
     public int MaxCharacters { get; set; } = 6;
+
+    /// <summary>Characters on one page of /members view.</summary>
+    public int MembersPageSize { get; set; } = 20;
 
     public int CharacterNameMaxLength { get; set; } = 32;
     public int CombatPowerMin { get; set; } = 0;
@@ -105,6 +114,9 @@ public sealed class ReminderOptions
 
     /// <summary>How many times everyone with a Lead role is pinged after that. 0 = only the event's Lead is ever pinged.</summary>
     public int LeadRolePings { get; set; }
+
+    /// <summary>How long before the start the Lead is told once which places nobody fits. 0 = never.</summary>
+    public int MissingSlotsHours { get; set; } = 24;
 
     public int ManualPingCooldownMinutes { get; set; } = 5;
     public int ManualPingMaxLength { get; set; } = 300;

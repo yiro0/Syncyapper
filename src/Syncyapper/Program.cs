@@ -44,6 +44,7 @@ builder.Services.Configure<PostOptions>(builder.Configuration.GetSection("Posts"
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<BackupFiles>();
 builder.Services.AddScoped<EventBoard>();
+builder.Services.AddSingleton<MemberList>();
 builder.Services.AddScoped<EventPosts>();
 builder.Services.AddScoped<EventBackupService>();
 builder.Services.AddScoped<PostSync>();

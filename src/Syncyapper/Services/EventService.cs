@@ -63,7 +63,7 @@ public sealed class EventService(
         if (note is { Length: > 0 } && note.Length > Opt.NoteMaxLength)
             return Result<SanctuaryEvent>.Fail($"Note can be at most {Opt.NoteMaxLength} characters.");
 
-        var parsed = ParseTime(startsAt);
+        var parsed = ParseTime(startsAt, await TimeZoneAsync(guildId));
         if (!parsed.Ok) return Result<SanctuaryEvent>.Fail(parsed.Error!);
         if (parsed.Value <= clock.GetUtcNow().UtcDateTime)
             return Result<SanctuaryEvent>.Fail("The event time is in the past.");
@@ -133,6 +133,7 @@ public sealed class EventService(
         var character = picked ?? (signup is null or { Character.IsRemoved: true } ? fallback : signup.Character);
         if (signup?.Status == status && signup.Character == character) return AlreadyAnswered(status);
         SetAnswer(ev, member, signup, status, character);
+        member.RegisteredByUserId = null;
         await db.SaveChangesAsync();
 
         await audit.BasicAsync(guildId, userId, $"signup-{status.ToString().ToLowerInvariant()}", eventId: ev.Id);
@@ -147,7 +148,7 @@ public sealed class EventService(
         if (ev.Status == EventStatus.Cancelled) return Result<SanctuaryEvent>.Fail("That event is cancelled.");
 
         var member = await db.Members.Include(m => m.Characters).FirstOrDefaultAsync(m => m.GuildId == guildId && m.DiscordUserId == userId);
-        if (member is not { IsRegistered: true }) return Result<SanctuaryEvent>.Fail("They need to `/register` first.");
+        if (member is not { IsRegistered: true }) return Result<SanctuaryEvent>.Fail("They aren't registered. Use `/lead register` to register them and sign them up.");
 
         var signup = ev.Signups.FirstOrDefault(s => s.MemberId == member.Id);
         if (signup is { Status: SignupStatus.SignedUp }) return Result<SanctuaryEvent>.Fail("They're already signed up.");
@@ -204,7 +205,7 @@ public sealed class EventService(
         if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
         if (ev.Status == EventStatus.Cancelled) return Result<SanctuaryEvent>.Fail("That event is cancelled.");
 
-        var parsed = ParseTime(startsAt);
+        var parsed = ParseTime(startsAt, await TimeZoneAsync(guildId));
         if (!parsed.Ok) return Result<SanctuaryEvent>.Fail(parsed.Error!);
         if (parsed.Value <= clock.GetUtcNow().UtcDateTime) return Result<SanctuaryEvent>.Fail("The new time is in the past.");
         if (parsed.Value == ev.StartsAtUtc) return Result<SanctuaryEvent>.Success(ev);
@@ -320,9 +321,9 @@ public sealed class EventService(
 
     /// <summary>
     /// Accepts a Discord timestamp (&lt;t:unix:style&gt;), raw unix seconds, or text in Events:DateTimeFormat
-    /// interpreted in Events:TimeZone. Returns UTC.
+    /// interpreted in the given time zone. Returns UTC.
     /// </summary>
-    public Result<DateTime> ParseTime(string input)
+    private Result<DateTime> ParseTime(string input, string timeZone)
     {
         input = input.Trim();
         var m = DiscordTimestamp.Match(input);
@@ -333,20 +334,24 @@ public sealed class EventService(
                 ? Result<DateTime>.Success(DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime)
                 : Result<DateTime>.Fail("That timestamp is out of range.");
         }
-        return ParseLocalTime(input);
+        return ParseLocalTime(input, timeZone);
     }
 
-    /// <summary>Parses a time typed in the configured zone/format into UTC.</summary>
-    public Result<DateTime> ParseLocalTime(string input)
+    /// <summary>The time zone this server's Leads type times in.</summary>
+    public async Task<string> TimeZoneAsync(ulong guildId) =>
+        await db.GuildSettings.Where(g => g.GuildId == guildId).Select(g => g.TimeZone).FirstOrDefaultAsync() ?? Opt.TimeZone;
+
+    /// <summary>Parses a time typed in that zone and the configured format into UTC.</summary>
+    private Result<DateTime> ParseLocalTime(string input, string timeZone)
     {
         TimeZoneInfo zone;
-        try { zone = TimeZoneInfo.FindSystemTimeZoneById(Opt.TimeZone); }
-        catch (TimeZoneNotFoundException) { return Result<DateTime>.Fail($"Configured time zone `{Opt.TimeZone}` is unknown. Fix Events:TimeZone."); }
+        try { zone = TimeZoneInfo.FindSystemTimeZoneById(timeZone); }
+        catch (TimeZoneNotFoundException) { return Result<DateTime>.Fail($"Time zone `{timeZone}` is unknown. An admin can set one with `/setup time_zone`."); }
 
         if (!DateTime.TryParseExact(input.Trim(), Opt.DateTimeFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
             return Result<DateTime>.Fail(
                 $"Use a Discord timestamp like `<t:{clock.GetUtcNow().AddDays(1).ToUnixTimeSeconds()}:F>`, unix seconds, " +
-                $"or `{Opt.DateTimeFormat}` in {Opt.TimeZone}, e.g. `{clock.GetUtcNow().AddDays(1).ToString(Opt.DateTimeFormat, CultureInfo.InvariantCulture)}`.");
+                $"or `{Opt.DateTimeFormat}` in {timeZone}, e.g. `{clock.GetUtcNow().AddDays(1).ToString(Opt.DateTimeFormat, CultureInfo.InvariantCulture)}`.");
 
         if (zone.IsInvalidTime(local))
             return Result<DateTime>.Fail("That time doesn't exist in this time zone (clock change).");

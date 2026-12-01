@@ -49,6 +49,18 @@
       "En": "Checks if the bot is alive."
     },
     {
+      "Command": "/lead register",
+      "For": "Lead",
+      "Pl": "Rejestruje postać innej osoby (i od razu zapisuje ją na event).",
+      "En": "Registers someone else's character (and can sign them up at once)."
+    },
+    {
+      "Command": "/members view",
+      "For": "Lead",
+      "Pl": "Pokazuje wszystkich zarejestrowanych i ich postacie.",
+      "En": "Lists everyone registered and their characters."
+    },
+    {
       "Command": "/event create",
       "For": "Lead",
       "Pl": "Tworzy event i publikuje zapisy.",

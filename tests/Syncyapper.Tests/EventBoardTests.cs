@@ -83,7 +83,7 @@ public sealed class EventBoardTests : IDisposable
 
         var embed = _t.Board().BuildEmbed(await EventWith(people: 300, placed: 0));
 
-        var list = embed.Fields.Single(f => f.Name.StartsWith("Yes")).Value;
+        var list = embed.Fields.Single(f => f.Name.StartsWith("Waitlist")).Value;
         Assert.EndsWith("…", list);
         Assert.All(list.Split('\n')[..^1], line => Assert.Matches(@"<:cleric:1> Cleric .* CP [0-9.,]+k$", line));
     }

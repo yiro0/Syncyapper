@@ -49,6 +49,8 @@ Lead:
 - `/event list` – open and closed events with response counts
 - `/event add event user [character] [even_if_no] [tell]` – sign someone up, also after sign-ups close
 - `/event remove event user [tell]` – take someone off; they count as No and aren't reminded
+- `/lead register user character server class [event]` – register someone else, and sign them up
+- `/members view [class]` – everyone registered
 - `/event repost event [channel] [style]` – sends the post again with everything in it, deletes the old one
 - `/event backup event`, `/event restore file [replace] [channel]` – an event as a text file, and back. A copy of every event is also kept in `storage/backups`
 - `/event reschedule event time [ping]` – new time, answers and parties stay
@@ -67,7 +69,8 @@ Lead:
 
 - `Sanctuary:Classes` – class list offered by autocomplete and accepted on `/register`.
 - `Sanctuary:Parties` – party layout. Each party has a name and a list of slots; add/remove parties or slots to change party size.
-- `Events:TimeZone` / `Events:DateTimeFormat` – only used when a Lead types plain text instead of a Discord timestamp code (default `UTC`, `yyyy-MM-dd HH:mm`). Posts always show Discord timestamps, so every viewer sees their own local time.
+- `Sanctuary:SlotClasses` – which classes fit which slot. Decides who is on the waitlist and who gets pinged; Leads can place anyone anywhere.
+- `Events:TimeZone` / `Events:DateTimeFormat` – only used when a Lead types plain text instead of a Discord timestamp code (default `Europe/Warsaw`, `yyyy-MM-dd HH:mm`; a server can set its own zone with `/setup time_zone`). Posts always show Discord timestamps, so every viewer sees their own local time.
 - `Events:Sanctuaries` – sanctuary names offered in autocomplete; `Events:RestrictToKnownSanctuaries` to only allow those.
 - `Sanctuary:ClassIcons` / `ClassIconFolder` – class icon files. The bot uploads missing ones as application emojis on start.
 - `help.json` – texts of `/help` in Polish and English.

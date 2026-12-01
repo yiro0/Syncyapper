@@ -39,8 +39,9 @@ public abstract class EventAutocomplete : AutocompleteHandler
         var typed = interaction.Data.Current.Value?.ToString() ?? "";
         await using var scope = services.CreateAsyncScope();
         var opt = scope.ServiceProvider.GetRequiredService<IOptionsSnapshot<EventOptions>>().Value;
-        var zone = TryZone(opt.TimeZone);
-        var events = await List(scope.ServiceProvider.GetRequiredService<EventService>(), interaction.GuildId ?? 0);
+        var service = scope.ServiceProvider.GetRequiredService<EventService>();
+        var zone = TryZone(await service.TimeZoneAsync(interaction.GuildId ?? 0));
+        var events = await List(service, interaction.GuildId ?? 0);
 
         var choices = events
             .Select(e => (e.Id, Name: $"#{e.Id} {e.Sanctuary} – {TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(e.StartsAtUtc, DateTimeKind.Utc), zone).ToString(opt.DateTimeFormat, CultureInfo.InvariantCulture)}{Suffix(e.Status)}"))
@@ -62,6 +63,23 @@ public abstract class EventAutocomplete : AutocompleteHandler
     {
         try { return TimeZoneInfo.FindSystemTimeZoneById(id); }
         catch (TimeZoneNotFoundException) { return TimeZoneInfo.Utc; }
+    }
+}
+
+/// <summary>Suggests time zones from Events:TimeZones.</summary>
+public sealed class TimeZoneAutocomplete : AutocompleteHandler
+{
+    private const int DiscordMaxChoices = 25;
+
+    public override Task<AutocompletionResult> GenerateSuggestionsAsync(
+        IInteractionContext ctx, IAutocompleteInteraction interaction, IParameterInfo parameter, IServiceProvider services)
+    {
+        var typed = interaction.Data.Current.Value?.ToString() ?? "";
+        var zones = services.GetRequiredService<IOptionsMonitor<EventOptions>>().CurrentValue.TimeZones;
+        return Task.FromResult(AutocompletionResult.FromSuccess(zones
+            .Where(z => z.Contains(typed, StringComparison.OrdinalIgnoreCase))
+            .Take(DiscordMaxChoices)
+            .Select(z => new AutocompleteResult(z, z))));
     }
 }
 
