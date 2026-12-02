@@ -151,6 +151,8 @@ public sealed class ManagePanelTests : IDisposable
         Assert.Contains("Message them: off", Buttons(off));
         Assert.Contains("Also if they said No: off", Buttons(off));
         Assert.Contains("Message them: on", Buttons(both));
+        Assert.Contains("Also if they said No: on", Buttons(both));
+        Assert.Contains(Menus(both), m => m.CustomId == $"{ManagePanel.Add}:{_id}:3");
         Assert.Contains(All(off).OfType<ButtonComponent>(), b => b.CustomId == $"{ManagePanel.Toggle}:{_id}:{ManagePanel.TellThem}");
         Assert.Contains(All(both).OfType<ButtonComponent>(), b => b.CustomId == $"{ManagePanel.Toggle}:{_id}:{ManagePanel.TellThem}");
         Assert.Contains(Menus(off), m => m.CustomId == $"{ManagePanel.Add}:{_id}:0");

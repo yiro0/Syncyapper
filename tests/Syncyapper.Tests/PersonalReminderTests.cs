@@ -320,6 +320,17 @@ public sealed class PersonalReminderTests : IDisposable
     }
 
     [Fact]
+    public async Task Repeated_times_in_the_settings_are_offered_once()
+    {
+        await Setup();
+        _t.Reminder.MenuRepeats = ["1d", "1d", "2d"];
+
+        var menu = Menus(_t.ReminderMenus().PersonPlace(_id, Alice, ReminderPanel.UntilAnswered, "1d")).Single();
+
+        Assert.Equal(["dm", "channel", "dm 1d", "channel 1d", "dm 2d", "channel 2d"], menu.Options.Select(o => o.Value));
+    }
+
+    [Fact]
     public async Task Now_is_offered_only_for_an_event()
     {
         await Setup();
