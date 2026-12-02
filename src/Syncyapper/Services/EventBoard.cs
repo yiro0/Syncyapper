@@ -52,9 +52,10 @@ public sealed class EventBoard(ClassIcons icons, IOptionsSnapshot<SanctuaryOptio
     public MessageComponent BuildV2(SanctuaryEvent ev)
     {
         var parts = new List<string>();
+        var lined = 0;
         foreach (var detailed in new[] { true, false })
         {
-            parts = Parts(ev, detailed);
+            (parts, lined) = Parts(ev, detailed);
             if (parts.Sum(p => p.Length) <= DiscordTextMax) break;
         }
         while (parts.Sum(p => p.Length) > DiscordTextMax)
@@ -64,27 +65,31 @@ public sealed class EventBoard(ClassIcons icons, IOptionsSnapshot<SanctuaryOptio
         }
 
         var card = new ContainerBuilder().WithAccentColor(Accent(ev.Status));
-        foreach (var part in parts.SkipLast(1)) card.WithTextDisplay(part).WithSeparator();
+        for (var i = 0; i < parts.Count - 1; i++)
+        {
+            card.WithTextDisplay(parts[i]);
+            if (i < lined) card.WithSeparator();
+        }
         card.WithTextDisplay(parts[^1]).WithActionRow(Row(ev));
         return new ComponentBuilderV2().WithContainer(card).Build();
     }
 
-    private List<string> Parts(SanctuaryEvent ev, bool detailed)
+    /// <summary>The post's texts, and how many of them get a line under them: the header and each party. The lists below stay together.</summary>
+    private (List<string> Parts, int Lined) Parts(SanctuaryEvent ev, bool detailed)
     {
         var active = Active(ev);
         var waitlist = Waitlist(ev);
         var parties = Layout.Select((party, p) =>
             $"### {party.Name} ({Filled(active, party, p)}/{party.Slots.Count})\n{string.Join("\n", SlotLines(active, party, p, detailed))}").ToList();
         if (parties.Count > MaxSeparateParties) parties = [string.Join("\n", parties)];
-        return
-        [
+        return ([
             $"## {ev.Sanctuary}{StatusSuffix(ev.Status)}\n{Description(ev)}",
             .. parties,
             List("Yes – unassigned", active.Where(s => !IsPlaced(s)).Except(waitlist), detailed),
             .. waitlist.Count > 0 ? [List(WaitlistTitle, waitlist, detailed)] : Array.Empty<string>(),
             List("No", Registered(ev).Where(s => s.Status == SignupStatus.Declined), detailed: false),
             $"-# {Footer(ev)}"
-        ];
+        ], 1 + parties.Count);
     }
 
     private string List(string title, IEnumerable<Signup> signups, bool detailed)

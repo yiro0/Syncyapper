@@ -23,6 +23,7 @@ public sealed class ReminderPanel(IOptionsSnapshot<ReminderOptions> options)
     public const string ServerSetting = "server";
     public const string Once = "once";
     public const string UntilAnswered = "until";
+    public const string Now = "now";
 
     private const int MenuMax = 25;
 
@@ -70,14 +71,14 @@ public sealed class ReminderPanel(IOptionsSnapshot<ReminderOptions> options)
     /// <summary>Group reminder, step 2: how long before the start.</summary>
     public MessageComponent GroupTime(int eventId, string who) =>
         Step($"Reminder for **{Who(who)}**: how long before the start?",
-            Times($"{GroupWhen}:{eventId}:{who}", Opt.MenuTimes), eventId);
+            Times($"{GroupWhen}:{eventId}:{who}", Opt.MenuTimes, now: eventId != 0), eventId);
 
     /// <summary>Group reminder, step 3: where, and whether it repeats.</summary>
     public MessageComponent GroupPlace(int eventId, string who, string when)
     {
         var menu = new SelectMenuBuilder().WithCustomId($"{GroupWhere}:{eventId}:{who}:{when}").WithPlaceholder("Where?")
             .AddOption("Channel", "channel", "Once, in the event's channel");
-        foreach (var repeat in Opt.MenuRepeats)
+        foreach (var repeat in Repeats)
             menu.AddOption($"Channel, repeating every {repeat}", $"every {repeat} channel", $"{when} before, then every {repeat} before that");
         menu.AddOption("Channel, not if already in voice", "channel unless-voice");
         if (who != ReminderRules.Word(Audience.NoReaction))
@@ -86,10 +87,14 @@ public sealed class ReminderPanel(IOptionsSnapshot<ReminderOptions> options)
     }
 
     /// <summary>One person, step 2: once, or until they answer.</summary>
-    public MessageComponent PersonType(int eventId, ulong userId) =>
-        Step($"Reminder for <@{userId}>: what kind?", new SelectMenuBuilder().WithCustomId($"{PersonKind}:{eventId}:{userId}").WithPlaceholder("What kind?")
-            .AddOption("Once", Once, "Sent once, unless they said No")
-            .AddOption("Until they answer", UntilAnswered, "Stops as soon as they click Yes or No"), eventId);
+    public MessageComponent PersonType(int eventId, ulong userId)
+    {
+        var menu = new SelectMenuBuilder().WithCustomId($"{PersonKind}:{eventId}:{userId}").WithPlaceholder("What kind?");
+        if (eventId != 0) menu.AddOption("Now", Now, "A ping right away");
+        menu.AddOption("Once", Once, "Sent once, unless they said No")
+            .AddOption("Until they answer", UntilAnswered, "Stops as soon as they click Yes or No");
+        return Step($"Reminder for <@{userId}>: what kind?", menu, eventId);
+    }
 
     /// <summary>One person, step 3: how long before the start.</summary>
     public MessageComponent PersonTime(int eventId, ulong userId, string kind) =>
@@ -102,9 +107,9 @@ public sealed class ReminderPanel(IOptionsSnapshot<ReminderOptions> options)
             .AddOption("DM", "dm", "A private message")
             .AddOption("Channel", "channel", "A ping in the event's channel");
         if (kind == UntilAnswered)
-            foreach (var repeat in Opt.MenuRepeats)
+            foreach (var repeat in Repeats)
                 menu.AddOption($"DM, repeating every {repeat}", $"dm {repeat}").AddOption($"Channel, repeating every {repeat}", $"channel {repeat}");
-        return Step($"Reminder for <@{userId}> {when} before: where?", menu, eventId);
+        return Step($"Reminder for <@{userId}> {(when == Now ? "right now" : $"{when} before")}: where?", menu, eventId);
     }
 
     private static MessageComponent Step(string text, SelectMenuBuilder menu, int eventId) =>
@@ -113,10 +118,13 @@ public sealed class ReminderPanel(IOptionsSnapshot<ReminderOptions> options)
             .WithActionRow(new ActionRowBuilder().WithSelectMenu(menu))
             .WithActionRow(new ActionRowBuilder().WithButton("Back", $"{Home}:{eventId}", ButtonStyle.Secondary))).Build();
 
-    private static SelectMenuBuilder Times(string customId, IEnumerable<string> times)
+    private IEnumerable<string> Repeats => Opt.MenuRepeats.Where(t => ReminderRules.ParseTime(t) is not null).Distinct();
+
+    private static SelectMenuBuilder Times(string customId, IEnumerable<string> times, bool now = false)
     {
         var menu = new SelectMenuBuilder().WithCustomId(customId).WithPlaceholder("How long before?");
-        foreach (var time in times.Where(t => ReminderRules.ParseTime(t) is not null).Distinct().Take(MenuMax)) menu.AddOption($"{time} before", time);
+        if (now) menu.AddOption("Now", Now, "A ping right away, in the event's channel");
+        foreach (var time in times.Where(t => ReminderRules.ParseTime(t) is not null).Distinct().Take(now ? MenuMax - 1 : MenuMax)) menu.AddOption($"{time} before", time);
         return menu;
     }
 

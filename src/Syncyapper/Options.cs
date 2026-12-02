@@ -119,10 +119,10 @@ public sealed class ReminderOptions
     public int MissingSlotsHours { get; set; } = 24;
 
     /// <summary>Times offered in the /reminders menus.</summary>
-    public List<string> MenuTimes { get; set; } = ["10m", "30m", "1h", "2h", "6h", "12h", "1d", "2d", "3d", "5d", "7d"];
+    public List<string> MenuTimes { get; set; } = [];
 
     /// <summary>How often a reminder can repeat, offered in the /reminders menus.</summary>
-    public List<string> MenuRepeats { get; set; } = ["12h", "1d", "2d"];
+    public List<string> MenuRepeats { get; set; } = [];
 
     /// <summary>Most reminders one person can have.</summary>
     public int MaxPersonal { get; set; } = 10;

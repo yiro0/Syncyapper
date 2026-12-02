@@ -141,6 +141,23 @@ public sealed class ManagePanelTests : IDisposable
     }
 
     [Fact]
+    public async Task Switches_are_off_by_default_and_signing_up_or_taking_off_uses_them()
+    {
+        await Yes("Cleric");
+
+        var off = _t.Panel().Lead(await Event());
+        var both = _t.Panel().Lead(await Event(), options: ManagePanel.TellThem | ManagePanel.EvenIfNo);
+
+        Assert.Contains("Message them: off", Buttons(off));
+        Assert.Contains("Also if they said No: off", Buttons(off));
+        Assert.Contains("Message them: on", Buttons(both));
+        Assert.Contains(All(off).OfType<ButtonComponent>(), b => b.CustomId == $"{ManagePanel.Toggle}:{_id}:{ManagePanel.TellThem}");
+        Assert.Contains(All(both).OfType<ButtonComponent>(), b => b.CustomId == $"{ManagePanel.Toggle}:{_id}:{ManagePanel.TellThem}");
+        Assert.Contains(Menus(off), m => m.CustomId == $"{ManagePanel.Add}:{_id}:0");
+        Assert.Contains(Menus(both), m => m.CustomId == $"{ManagePanel.Remove}:{_id}:3");
+    }
+
+    [Fact]
     public async Task Members_see_their_place_and_can_switch_characters()
     {
         var user = await Yes("Cleric", second: "Ranger");

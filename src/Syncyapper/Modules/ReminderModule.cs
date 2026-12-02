@@ -8,7 +8,7 @@ namespace Syncyapper.Modules;
 
 [RequireContext(ContextType.Guild)]
 [RequireLead]
-public sealed class ReminderModule(ReminderSettingsService reminders, EventService events, ReminderPanel panel, TimeProvider clock) : BotModule
+public sealed class ReminderModule(ReminderSettingsService reminders, ReminderService pings, EventService events, ReminderPanel panel, TimeProvider clock) : BotModule
 {
     [SlashCommand("reminders", "Show or change reminders, with menus (typing a preset or custom works too)")]
     public async Task Reminders(
@@ -52,7 +52,23 @@ public sealed class ReminderModule(ReminderSettingsService reminders, EventServi
     public Task Group(int eventId, string[] picked) => ReplaceAsync(panel.GroupTime(eventId, picked[0]));
 
     [ComponentInteraction(ReminderPanel.GroupWhen + ":*:*", ignoreGroupNames: true)]
-    public Task GroupWhen(int eventId, string who, string[] picked) => ReplaceAsync(panel.GroupPlace(eventId, who, picked[0]));
+    public async Task GroupWhen(int eventId, string who, string[] picked)
+    {
+        if (picked[0] != ReminderPanel.Now)
+        {
+            await ReplaceAsync(panel.GroupPlace(eventId, who, picked[0]));
+            return;
+        }
+        var settled = (await events.GetAsync(GuildId, eventId))?.SettledAtUtc is not null;
+        var group = who switch
+        {
+            "noreaction" => PingWho.NoReaction,
+            "going" when settled => PingWho.InParty,
+            _ => PingWho.Yes
+        };
+        var result = await pings.PingAsync(GuildId, eventId, Context.User.Id, group, null);
+        await ShowAsync(eventId, result.Ok ? $"Pinged {result.Value} people." : result.Error);
+    }
 
     [ComponentInteraction(ReminderPanel.GroupWhere + ":*:*:*", ignoreGroupNames: true)]
     public async Task GroupWhere(int eventId, string who, string when, string[] picked)
@@ -65,7 +81,9 @@ public sealed class ReminderModule(ReminderSettingsService reminders, EventServi
     public Task Person(int eventId, IUser[] picked) => ReplaceAsync(panel.PersonType(eventId, picked[0].Id));
 
     [ComponentInteraction(ReminderPanel.PersonKind + ":*:*", ignoreGroupNames: true)]
-    public Task PersonKind(int eventId, ulong userId, string[] picked) => ReplaceAsync(panel.PersonTime(eventId, userId, picked[0]));
+    public Task PersonKind(int eventId, ulong userId, string[] picked) => ReplaceAsync(picked[0] == ReminderPanel.Now
+        ? panel.PersonPlace(eventId, userId, ReminderPanel.Now, ReminderPanel.Now)
+        : panel.PersonTime(eventId, userId, picked[0]));
 
     [ComponentInteraction(ReminderPanel.PersonWhen + ":*:*:*", ignoreGroupNames: true)]
     public Task PersonWhen(int eventId, ulong userId, string kind, string[] picked) => ReplaceAsync(panel.PersonPlace(eventId, userId, kind, picked[0]));
@@ -74,6 +92,12 @@ public sealed class ReminderModule(ReminderSettingsService reminders, EventServi
     public async Task PersonWhere(int eventId, ulong userId, string kind, string when, string[] picked)
     {
         var parts = picked[0].Split(' ');
+        if (kind == ReminderPanel.Now)
+        {
+            var sent = await pings.NudgeAsync(GuildId, eventId, Context.User.Id, userId, dm: parts[0] == "dm");
+            await ShowAsync(eventId, sent.Ok ? $"Sent to <@{userId}>." : sent.Error);
+            return;
+        }
         var result = await reminders.AddPersonalAsync(GuildId, Context.User.Id, userId, Scope(eventId),
             ReminderRules.ParseTime(when) ?? TimeSpan.Zero, parts.Length > 1 ? ReminderRules.ParseTime(parts[1]) : null,
             dm: parts[0] == "dm", untilAnswered: kind == ReminderPanel.UntilAnswered);

@@ -36,6 +36,19 @@ public sealed class EventBoardTests : IDisposable
     }
 
     [Fact]
+    public async Task V2_post_has_a_line_under_the_header_and_each_party_only()
+    {
+        var ev = await EventWith(people: 10, placed: 3);
+
+        var card = _t.Board().BuildV2(ev).Components.OfType<ContainerComponent>().Single().Components.ToList();
+        var kinds = card.Select(c => c is SeparatorComponent ? "line" : c is TextDisplayComponent ? "text" : "row").ToList();
+
+        Assert.Equal(["text", "line", "text", "line", "text", "line"], kinds.Take(6));
+        Assert.DoesNotContain("line", kinds.Skip(6));
+        Assert.Equal("row", kinds[^1]);
+    }
+
+    [Fact]
     public async Task Post_shows_where_to_meet()
     {
         var with = (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "A", "<t:1795871220:t>", null, 9, voiceChannelId: 77)).Value!;

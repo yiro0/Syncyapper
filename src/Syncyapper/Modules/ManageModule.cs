@@ -84,15 +84,19 @@ public sealed class ManageModule(EventService events, PartyService parties, Memb
         await ShowPartyAsync(eventId, party, result.Ok ? "Party cleared." + Outdated(await posts.RefreshAsync(result.Value!)) : result.Error);
     }
 
-    [ComponentInteraction(ManagePanel.Add + ":*", ignoreGroupNames: true)]
+    [ComponentInteraction(ManagePanel.Toggle + ":*:*", ignoreGroupNames: true)]
     [RequireLead]
-    public async Task Add(int eventId, IUser[] picked)
+    public Task Toggle(int eventId, int options) => ShowLeadAsync(eventId, null, options);
+
+    [ComponentInteraction(ManagePanel.Add + ":*:*", ignoreGroupNames: true)]
+    [RequireLead]
+    public async Task Add(int eventId, int options, IUser[] picked)
     {
         var lines = new List<string>();
         SanctuaryEvent? ev = null;
         foreach (var user in picked)
         {
-            var result = await events.AddAsync(GuildId, eventId, Context.User.Id, user.Id, null, false);
+            var result = await events.AddAsync(GuildId, eventId, Context.User.Id, user.Id, null, ManagePanel.Has(options, ManagePanel.EvenIfNo));
             if (!result.Ok)
             {
                 lines.Add($"{user.Mention}: {result.Error}");
@@ -100,15 +104,17 @@ public sealed class ManageModule(EventService events, PartyService parties, Memb
             }
             ev = result.Value!;
             var note = ev.Status == EventStatus.Open ? "Can't make it? Click No on the event." : "Can't make it? Tell a Lead.";
-            if (user.Id != Context.User.Id) await reminders.TellAsync(ev, user.Id, $"{Context.User.Mention} signed you up. {note}");
+            if (ManagePanel.Has(options, ManagePanel.TellThem) && user.Id != Context.User.Id) await reminders.TellAsync(ev, user.Id, $"{Context.User.Mention} signed you up. {note}");
             lines.Add($"{user.Mention} signed up.");
         }
-        await ShowLeadAsync(eventId, string.Join("\n", lines) + (ev is null ? "" : Outdated(await posts.RefreshAsync(ev))));
+        if (lines.Any(l => !l.EndsWith(" signed up.")) && !ManagePanel.Has(options, ManagePanel.EvenIfNo))
+            lines.Add("-# Someone who answered No can be signed up with **Also if they said No** turned on.");
+        await ShowLeadAsync(eventId, string.Join("\n", lines) + (ev is null ? "" : Outdated(await posts.RefreshAsync(ev))), options);
     }
 
-    [ComponentInteraction(ManagePanel.Remove + ":*", ignoreGroupNames: true)]
+    [ComponentInteraction(ManagePanel.Remove + ":*:*", ignoreGroupNames: true)]
     [RequireLead]
-    public async Task Remove(int eventId, string[] picked)
+    public async Task Remove(int eventId, int options, string[] picked)
     {
         var lines = new List<string>();
         SanctuaryEvent? ev = null;
@@ -121,10 +127,10 @@ public sealed class ManageModule(EventService events, PartyService parties, Memb
                 continue;
             }
             ev = result.Value!;
-            if (id != Context.User.Id) await reminders.TellAsync(ev, id, $"{Context.User.Mention} took you off this event.");
+            if (ManagePanel.Has(options, ManagePanel.TellThem) && id != Context.User.Id) await reminders.TellAsync(ev, id, $"{Context.User.Mention} took you off this event.");
             lines.Add($"<@{id}> taken off.");
         }
-        await ShowLeadAsync(eventId, string.Join("\n", lines) + (ev is null ? "" : Outdated(await posts.RefreshAsync(ev))));
+        await ShowLeadAsync(eventId, string.Join("\n", lines) + (ev is null ? "" : Outdated(await posts.RefreshAsync(ev))), options);
     }
 
     [ComponentInteraction(ManagePanel.Ping + ":*", ignoreGroupNames: true)]
@@ -208,10 +214,10 @@ public sealed class ManageModule(EventService events, PartyService parties, Memb
         return panel.Member(ev, mine, characters, mine is not null && board.Waitlist(ev).Contains(mine), notice);
     }
 
-    private async Task ShowLeadAsync(int eventId, string? notice = null)
+    private async Task ShowLeadAsync(int eventId, string? notice = null, int options = 0)
     {
         if (await parties.GetEventAsync(GuildId, eventId) is not { } ev) await ReplaceTextAsync("Event not found.");
-        else await ReplaceAsync(panel.Lead(ev, notice));
+        else await ReplaceAsync(panel.Lead(ev, notice, options));
     }
 
     private async Task ShowPartyAsync(int eventId, int party, string? notice = null)

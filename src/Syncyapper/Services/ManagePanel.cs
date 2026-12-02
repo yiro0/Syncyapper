@@ -34,6 +34,13 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
     public const string Settle = "mng-settle";
     public const string Character = "mng-char";
     public const string Empty = "none";
+    public const string Toggle = "mng-opt";
+
+    /// <summary>Switches a Lead can turn on in the panel, kept in the menus' ids.</summary>
+    public const int TellThem = 1;
+    public const int EvenIfNo = 2;
+
+    public static bool Has(int options, int flag) => (options & flag) != 0;
 
     private SanctuaryOptions Options => sanctuary.Value;
 
@@ -48,7 +55,7 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
     ];
 
     /// <summary>Main Lead panel: what's going on, plus everything a Lead can change.</summary>
-    public MessageComponent Lead(SanctuaryEvent ev, string? notice = null)
+    public MessageComponent Lead(SanctuaryEvent ev, string? notice = null, int options = 0)
     {
         var active = Active(ev);
         var placed = active.Count(IsPlaced);
@@ -64,11 +71,11 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
         {
             foreach (var row in PartyButtons(ev.Id, current: null)) card.WithActionRow(row);
             card.WithActionRow(new ActionRowBuilder().WithSelectMenu(new SelectMenuBuilder()
-                .WithType(ComponentType.UserSelect).WithCustomId($"{Add}:{ev.Id}")
+                .WithType(ComponentType.UserSelect).WithCustomId($"{Add}:{ev.Id}:{options}")
                 .WithPlaceholder("Sign people up…").WithMinValues(1).WithMaxValues(PickMax)));
             if (active.Count > 0)
             {
-                var remove = new SelectMenuBuilder().WithCustomId($"{Remove}:{ev.Id}").WithPlaceholder("Take people off…").WithMinValues(1);
+                var remove = new SelectMenuBuilder().WithCustomId($"{Remove}:{ev.Id}:{options}").WithPlaceholder("Take people off…").WithMinValues(1);
                 foreach (var s in active.OrderBy(s => s.SignedAtUtc).Take(MenuMax))
                     remove.AddOption(s.Character.FullName, s.Member.DiscordUserId.ToString(), Where(s), emote: icons.Find(s.Character.Class));
                 card.WithActionRow(new ActionRowBuilder().WithSelectMenu(remove.WithMaxValues(Math.Min(PickMax, remove.Options.Count))));
@@ -76,6 +83,9 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
             var ping = new SelectMenuBuilder().WithCustomId($"{Ping}:{ev.Id}").WithPlaceholder("Ping a group…");
             foreach (var (who, label) in PingGroups) ping.AddOption(label, who.ToString());
             card.WithActionRow(new ActionRowBuilder().WithSelectMenu(ping));
+            card.WithActionRow(new ActionRowBuilder()
+                .WithButton(Switch("Message them", Has(options, TellThem)), $"{Toggle}:{ev.Id}:{options ^ TellThem}", Has(options, TellThem) ? ButtonStyle.Success : ButtonStyle.Secondary)
+                .WithButton(Switch("Also if they said No", Has(options, EvenIfNo)), $"{Toggle}:{ev.Id}:{options ^ EvenIfNo}", Has(options, EvenIfNo) ? ButtonStyle.Success : ButtonStyle.Secondary));
         }
 
         var buttons = new ActionRowBuilder();
@@ -172,6 +182,8 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
     private string Where(Signup s) =>
         $"{s.Character.Class}{CombatPower.Suffix(s.Character.CombatPower)} · "
         + (IsPlaced(s) ? $"now {Options.Parties[s.PartyIndex!.Value].Name} {Options.Parties[s.PartyIndex!.Value].Slots[s.SlotIndex!.Value]}" : "no party");
+
+    private static string Switch(string name, bool on) => $"{name}: {(on ? "on" : "off")}";
 
     private static string Notice(string? notice) => string.IsNullOrWhiteSpace(notice) ? "" : $"\n\n{notice}";
 

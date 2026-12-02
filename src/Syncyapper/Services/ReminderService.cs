@@ -95,6 +95,25 @@ public sealed class ReminderService(
         return Result<int>.Success(users.Count);
     }
 
+    /// <summary>A Lead reminds one person right away. Unlike group pings, there's no waiting time between these.</summary>
+    public async Task<Result<bool>> NudgeAsync(ulong guildId, int eventId, ulong leadId, ulong userId, bool dm)
+    {
+        var ev = await db.Events
+            .Include(e => e.Signups).ThenInclude(s => s.Member)
+            .FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
+        if (ev is null) return Result<bool>.Fail("Event not found.");
+        if (ev.Status == EventStatus.Cancelled) return Result<bool>.Fail("That event is cancelled.");
+        if (!notifier.IsInServer(guildId, userId) || !await db.Members.AnyAsync(m => m.GuildId == guildId && m.DiscordUserId == userId && m.IsRegistered))
+            return Result<bool>.Fail($"<@{userId}> isn't registered here.");
+
+        var answered = ev.Signups.Any(s => s.Member.DiscordUserId == userId);
+        var text = Headline(ev) + (answered ? ev.VoiceChannelId is { } voice ? $"\nMeet in <#{voice}>." : "" : "\nPlease click Yes or No on the event.");
+        if (dm) await DirectAsync(ev, $"person-{userId}", ev.ChannelId, [(userId, text)]);
+        else await ReplaceAsync(ev, $"person-{userId}", ev.ChannelId, [new Ping($"<@{userId}> {text}", [userId], [])]);
+        await audit.BasicAsync(guildId, leadId, "ping-person", userId, ev.Id, dm ? "dm" : "channel");
+        return Result<bool>.Success(true);
+    }
+
     /// <summary>Tells one person something about an event privately, or in its channel if their DMs are closed.</summary>
     public Task TellAsync(SanctuaryEvent ev, ulong userId, string text) =>
         DirectAsync(ev, $"tell-{userId}", ev.ChannelId, [(userId, $"{Headline(ev)}\n{text}")]);
