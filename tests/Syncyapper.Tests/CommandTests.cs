@@ -25,7 +25,7 @@ public sealed class CommandTests : IAsyncLifetime
             .AddSingleton(TimeProvider.System)
             .AddDbContext<BotDbContext>(o => o.UseSqlite("Data Source=:memory:"))
             .AddScoped<AuditLog>().AddScoped<GuildSettingsService>().AddScoped<MemberService>()
-            .AddScoped<EventService>().AddScoped<EventBoard>().AddSingleton<StalePosts>().AddSingleton<MemberList>().AddScoped<EventPosts>().AddScoped<EventBackupService>().AddSingleton<BackupFiles>().AddHttpClient().AddScoped<PartyService>()
+            .AddScoped<EventService>().AddScoped<EventBoard>().AddScoped<ManagePanel>().AddSingleton<StalePosts>().AddSingleton<MemberList>().AddScoped<EventPosts>().AddScoped<EventBackupService>().AddSingleton<BackupFiles>().AddHttpClient().AddScoped<PartyService>()
             .AddScoped<ReminderService>().AddScoped<ReminderSettingsService>().AddSingleton<INotifier, FakeNotifier>()
             .AddSingleton<GameServers>().AddSingleton<ClassIcons>()
             .Configure<List<HelpLine>>(o => o.AddRange(Help))

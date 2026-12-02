@@ -341,6 +341,20 @@ public sealed class EventService(
     public async Task<string> TimeZoneAsync(ulong guildId) =>
         await db.GuildSettings.Where(g => g.GuildId == guildId).Select(g => g.TimeZone).FirstOrDefaultAsync() ?? Opt.TimeZone;
 
+    /// <summary>A time as a Lead would type it in this server's time zone, or unix seconds if the zone is unknown.</summary>
+    public async Task<string> LocalTimeAsync(ulong guildId, DateTime utc)
+    {
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(await TimeZoneAsync(guildId));
+            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString(Opt.DateTimeFormat, CultureInfo.InvariantCulture);
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+        }
+    }
+
     /// <summary>Parses a time typed in that zone and the configured format into UTC.</summary>
     private Result<DateTime> ParseLocalTime(string input, string timeZone)
     {

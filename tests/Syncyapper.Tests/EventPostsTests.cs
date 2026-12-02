@@ -221,7 +221,7 @@ public sealed class EventPostsTests : IDisposable
         Assert.StartsWith("### P1 (0/5)", texts[1]);
         Assert.StartsWith("### P2 (1/5)", texts[2]);
         Assert.Equal(5, texts[2].Split('\n').Skip(1).Count());
-        Assert.Equal(["Yes", "No"], card.Components.OfType<ActionRowComponent>().Single().Components.OfType<ButtonComponent>().Select(b => b.Label));
+        Assert.Equal(["Yes", "No", "Manage"], card.Components.OfType<ActionRowComponent>().Single().Components.OfType<ButtonComponent>().Select(b => b.Label));
     }
 
     [Fact]

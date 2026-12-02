@@ -69,16 +69,17 @@ public sealed class PartyService(BotDbContext db, AuditLog audit, TimeProvider c
         return Result<SanctuaryEvent>.Success(ev);
     }
 
-    public async Task<Result<SanctuaryEvent>> ClearAsync(ulong guildId, int eventId, ulong leadId)
+    /// <summary>Unassigns everyone, or only one party.</summary>
+    public async Task<Result<SanctuaryEvent>> ClearAsync(ulong guildId, int eventId, ulong leadId, int? party = null)
     {
         var ev = await GetEventAsync(guildId, eventId);
         if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
 
-        foreach (var s in ev.Signups) { s.PartyIndex = null; s.SlotIndex = null; }
+        foreach (var s in ev.Signups.Where(s => party is null || s.PartyIndex == party)) { s.PartyIndex = null; s.SlotIndex = null; }
         ev.PartiesChangedAtUtc = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync();
 
-        await audit.VerboseAsync(guildId, leadId, "party-clear", eventId: ev.Id);
+        await audit.VerboseAsync(guildId, leadId, "party-clear", eventId: ev.Id, details: party is { } p && p < Layout.Count ? Layout[p].Name : null);
         return Result<SanctuaryEvent>.Success(ev);
     }
 

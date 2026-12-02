@@ -46,20 +46,20 @@ public sealed class EventBoardTests : IDisposable
     }
 
     [Fact]
-    public async Task Post_has_only_yes_and_no_buttons()
+    public async Task Post_has_yes_no_and_manage_buttons()
     {
         var buttons = Buttons(await EventWith(people: 0, placed: 0));
 
-        Assert.Equal([("Yes", ButtonStyle.Success, false), ("No", ButtonStyle.Danger, false)], buttons);
+        Assert.Equal([("Yes", ButtonStyle.Success, false), ("No", ButtonStyle.Danger, false), ("Manage", ButtonStyle.Secondary, false)], buttons);
     }
 
     [Fact]
-    public async Task Buttons_are_disabled_when_sign_ups_are_closed()
+    public async Task Yes_and_no_are_disabled_when_sign_ups_are_closed_but_manage_is_not()
     {
         var ev = await EventWith(people: 0, placed: 0);
         await _t.EventsSvc().CloseAsync(TestDb.Guild, ev.Id, Lead);
 
-        Assert.All(Buttons(ev), b => Assert.True(b.Disabled));
+        Assert.Equal([true, true, false], Buttons(ev).Select(b => b.Disabled));
     }
 
     private List<(string Label, ButtonStyle Style, bool Disabled)> Buttons(SanctuaryEvent ev) =>

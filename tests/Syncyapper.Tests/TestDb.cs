@@ -61,6 +61,8 @@ public sealed class TestDb : IDisposable
 
     public EventBoard Board() => new(Icons, Snap(Sanctuary));
 
+    public ManagePanel Panel() => new(Icons, Snap(Sanctuary));
+
     public PostOptions PostOpt { get; } = new();
     public BackupFiles Files => new(Monitor(PostOpt), Clock, NullLogger<BackupFiles>.Instance);
 

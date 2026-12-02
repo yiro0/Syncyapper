@@ -116,7 +116,8 @@ public sealed class EventBoard(ClassIcons icons, IOptionsSnapshot<SanctuaryOptio
         var open = ev.Status == EventStatus.Open;
         return new ActionRowBuilder()
             .WithButton("Yes", ButtonId(ev.Id, YesAction), ButtonStyle.Success, disabled: !open)
-            .WithButton("No", ButtonId(ev.Id, NoAction), ButtonStyle.Danger, disabled: !open);
+            .WithButton("No", ButtonId(ev.Id, NoAction), ButtonStyle.Danger, disabled: !open)
+            .WithButton("Manage", ManagePanel.OpenId(ev.Id), ButtonStyle.Secondary);
     }
 
     private const string WaitlistTitle = "Waitlist";
