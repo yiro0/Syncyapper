@@ -118,7 +118,7 @@ public sealed class ReminderSettingsService(
     /// <summary>Reminders for single people: those for this event and those for every event. eventId = null lists only the every-event ones.</summary>
     public async Task<List<PersonalReminder>> PersonalAsync(ulong guildId, int? eventId) =>
         (await db.PersonalReminders.AsNoTracking()
-            .Where(r => r.GuildId == guildId && (r.EventId == null || (eventId != null && r.EventId == eventId)))
+            .Where(r => r.GuildId == guildId && (r.EventId == null || r.EventId == eventId))
             .ToListAsync())
             .OrderBy(r => r.EventId == null).ThenBy(r => r.UserId).ThenByDescending(r => r.BeforeMinutes)
             .ToList();

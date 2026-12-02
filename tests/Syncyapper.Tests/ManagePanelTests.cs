@@ -159,7 +159,7 @@ public sealed class ManagePanelTests : IDisposable
     [Fact]
     public async Task Members_are_told_when_they_wait_and_get_no_buttons_once_closed()
     {
-        var user = await Yes("Cleric");
+        var user = await Yes("Cleric", second: "Ranger");
         await _t.EventsSvc().CloseAsync(TestDb.Guild, _id, Lead);
         var ev = await Event();
         var mine = ev.Signups.Single(s => s.Member.DiscordUserId == user);
@@ -169,6 +169,7 @@ public sealed class ManagePanelTests : IDisposable
         Assert.Contains("waitlist", Text(panel));
         Assert.Empty(Buttons(panel));
         Assert.Contains("closed", Text(panel));
+        Assert.Empty(Menus(panel));
     }
 
     [Fact]

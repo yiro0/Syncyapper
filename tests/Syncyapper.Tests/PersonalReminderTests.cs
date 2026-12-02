@@ -161,8 +161,10 @@ public sealed class PersonalReminderTests : IDisposable
         Assert.False((await Add(Stranger, 2)).Ok);
         Assert.True((await Add(Alice, 2)).Ok);
         Assert.False((await Add(Alice, 2)).Ok);
+        Assert.True((await Add(Alice, 2, dm: false)).Ok);
+        Assert.True((await Add(Alice, 2, until: true)).Ok);
         Assert.False((await Add(Alice, 24, until: true, everyHours: 1)).Ok);
-        for (var i = 3; i < 3 + _t.Reminder.MaxPersonal - 1; i++) Assert.True((await Add(Alice, i)).Ok);
+        for (var i = 3; i < 3 + _t.Reminder.MaxPersonal - 3; i++) Assert.True((await Add(Alice, i)).Ok);
         Assert.False((await Add(Alice, 99)).Ok);
     }
 
@@ -215,7 +217,7 @@ public sealed class PersonalReminderTests : IDisposable
         Assert.Equal(defaults + 1, rules.Count);
         Assert.Equal("going 30m dm", ReminderRules.Format(rules[^1]));
         Assert.False((await s.AddRuleAsync(TestDb.Guild, Lead, null, "going 30m dm")).Ok);
-        Assert.False((await s.AddRuleAsync(TestDb.Guild, Lead, null, "yes 1d channel; yes 2d channel")).Ok);
+        Assert.False((await s.AddRuleAsync(TestDb.Guild, Lead, null, "yes 5h channel; yes 6h channel")).Ok);
     }
 
     [Fact]
