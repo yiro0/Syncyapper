@@ -88,11 +88,52 @@ public sealed class ManageModule(EventService events, PartyService parties, Memb
     [RequireLead]
     public Task Toggle(int eventId, int options) => ShowLeadAsync(eventId, null, options);
 
+    [ComponentInteraction(ManagePanel.TakeOut + ":*:*", ignoreGroupNames: true)]
+    [RequireLead]
+    public async Task TakeOut(int eventId, int options, string[] picked)
+    {
+        var lines = new List<string>();
+        SanctuaryEvent? ev = null;
+        foreach (var id in picked.Select(ulong.Parse))
+        {
+            var result = await parties.UnassignAsync(GuildId, eventId, Context.User.Id, id);
+            if (!result.Ok)
+            {
+                lines.Add($"<@{id}>: {result.Error}");
+                continue;
+            }
+            ev = result.Value!;
+            lines.Add($"<@{id}> is out of their party and still signed up.");
+        }
+        await ShowLeadAsync(eventId, string.Join("\n", lines) + (ev is null ? "" : Outdated(await posts.RefreshAsync(ev))), options);
+    }
+
+    [ComponentInteraction(ManagePanel.Who + ":*:*", ignoreGroupNames: true)]
+    [RequireLead]
+    public async Task Who(int eventId, int options, string[] picked)
+    {
+        var userId = ulong.Parse(picked[0]);
+        var characters = await members.CharactersAsync(GuildId, userId);
+        if (characters.Count < 2) await ShowLeadAsync(eventId, $"<@{userId}> has only one character.", options);
+        else await ShowLeadAsync(eventId, null, options, [(userId, characters)]);
+    }
+
+    [ComponentInteraction(ManagePanel.CharacterFor + ":*:*:*", ignoreGroupNames: true)]
+    [RequireLead]
+    public async Task CharacterFor(int eventId, ulong userId, int options, string[] picked)
+    {
+        var result = await events.SetCharacterAsync(GuildId, eventId, Context.User.Id, userId, int.Parse(picked[0]));
+        await ShowLeadAsync(eventId, result.Ok
+            ? $"<@{userId}> brings **{result.Value!.Signups.First(s => s.Member.DiscordUserId == userId).Character.FullName}**." + Outdated(await posts.RefreshAsync(result.Value!))
+            : result.Error, options);
+    }
+
     [ComponentInteraction(ManagePanel.Add + ":*:*", ignoreGroupNames: true)]
     [RequireLead]
     public async Task Add(int eventId, int options, IUser[] picked)
     {
         var lines = new List<string>();
+        var pick = new List<(ulong, IReadOnlyList<Character>)>();
         SanctuaryEvent? ev = null;
         foreach (var user in picked)
         {
@@ -106,10 +147,16 @@ public sealed class ManageModule(EventService events, PartyService parties, Memb
             var note = ev.Status == EventStatus.Open ? "Can't make it? Click No on the event." : "Can't make it? Tell a Lead.";
             if (ManagePanel.Has(options, ManagePanel.TellThem) && user.Id != Context.User.Id) await reminders.TellAsync(ev, user.Id, $"{Context.User.Mention} signed you up. {note}");
             lines.Add($"{user.Mention} signed up.");
+            var characters = await members.CharactersAsync(GuildId, user.Id);
+            if (characters.Count > 1) pick.Add((user.Id, characters));
         }
-        if (lines.Any(l => !l.EndsWith(" signed up.")) && !ManagePanel.Has(options, ManagePanel.EvenIfNo))
+        if (pick.Count > 0)
+            lines.Add(pick.Count > ManagePanel.CharacterMenusMax
+                ? $"-# They're signed up with their default characters. Pick others below, or with **Change someone's character** for the rest."
+                : "-# They're signed up with their default characters. Pick another one below if needed.");
+        if (lines.Any(l => l.Contains("answered **No**")) && !ManagePanel.Has(options, ManagePanel.EvenIfNo))
             lines.Add("-# Someone who answered No can be signed up with **Also if they said No** turned on.");
-        await ShowLeadAsync(eventId, string.Join("\n", lines) + (ev is null ? "" : Outdated(await posts.RefreshAsync(ev))), options);
+        await ShowLeadAsync(eventId, string.Join("\n", lines) + (ev is null ? "" : Outdated(await posts.RefreshAsync(ev))), options, pick);
     }
 
     [ComponentInteraction(ManagePanel.Remove + ":*:*", ignoreGroupNames: true)]
@@ -214,10 +261,10 @@ public sealed class ManageModule(EventService events, PartyService parties, Memb
         return panel.Member(ev, mine, characters, mine is not null && board.Waitlist(ev).Contains(mine), notice);
     }
 
-    private async Task ShowLeadAsync(int eventId, string? notice = null, int options = 0)
+    private async Task ShowLeadAsync(int eventId, string? notice = null, int options = 0, IReadOnlyList<(ulong, IReadOnlyList<Character>)>? pick = null)
     {
         if (await parties.GetEventAsync(GuildId, eventId) is not { } ev) await ReplaceTextAsync("Event not found.");
-        else await ReplaceAsync(panel.Lead(ev, notice, options));
+        else await ReplaceAsync(panel.Lead(ev, notice, options, pick));
     }
 
     private async Task ShowPartyAsync(int eventId, int party, string? notice = null)

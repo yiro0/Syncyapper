@@ -164,6 +164,32 @@ public sealed class EventService(
         return Result<SanctuaryEvent>.Success(ev);
     }
 
+    /// <summary>A Lead picks which character someone brings, also when sign-ups are closed. Another class takes them out of their party.</summary>
+    public async Task<Result<SanctuaryEvent>> SetCharacterAsync(ulong guildId, int eventId, ulong leadId, ulong userId, int characterId)
+    {
+        var ev = await GetAsync(guildId, eventId);
+        if (ev is null) return Result<SanctuaryEvent>.Fail("Event not found.");
+        if (ev.Status == EventStatus.Cancelled) return Result<SanctuaryEvent>.Fail("That event is cancelled.");
+        var signup = ev.Signups.FirstOrDefault(s => s.Member.DiscordUserId == userId && s.Member.IsRegistered);
+        if (signup is not { Status: SignupStatus.SignedUp }) return Result<SanctuaryEvent>.Fail("They aren't signed up for this event.");
+
+        var member = await db.Members.Include(m => m.Characters).FirstAsync(m => m.Id == signup.MemberId);
+        var character = MemberService.Active(member).FirstOrDefault(c => c.Id == characterId);
+        if (character is null) return Result<SanctuaryEvent>.Fail("That isn't one of their characters.");
+        if (character.Id == signup.CharacterId) return Result<SanctuaryEvent>.Fail($"They already bring **{character.FullName}**.");
+
+        if (signup.PartyIndex is not null && character.Class != signup.Character.Class)
+        {
+            signup.PartyIndex = null;
+            signup.SlotIndex = null;
+            ev.PartiesChangedAtUtc = clock.GetUtcNow().UtcDateTime;
+        }
+        signup.Character = character;
+        await db.SaveChangesAsync();
+        await audit.BasicAsync(guildId, leadId, "event-character", userId, ev.Id, character.FullName);
+        return Result<SanctuaryEvent>.Success(ev);
+    }
+
     /// <summary>A Lead takes someone off. They count as No, so they aren't reminded.</summary>
     public async Task<Result<SanctuaryEvent>> RemoveAsync(ulong guildId, int eventId, ulong leadId, ulong userId)
     {

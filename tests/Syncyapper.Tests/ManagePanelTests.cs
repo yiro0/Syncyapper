@@ -160,6 +160,81 @@ public sealed class ManagePanelTests : IDisposable
     }
 
     [Fact]
+    public async Task Taking_out_of_a_party_lists_only_placed_people()
+    {
+        var placed = await Yes("Cleric");
+        await Yes("Ranger");
+        await Place(placed, 0, 4);
+
+        var takeOut = Menus(_t.Panel().Lead(await Event())).Single(m => m.CustomId.StartsWith(ManagePanel.TakeOut + ":"));
+
+        Assert.Equal([$"{placed}"], takeOut.Options.Select(o => o.Value));
+    }
+
+    [Fact]
+    public async Task Leads_pick_a_character_for_people_who_have_several()
+    {
+        var two = await Yes("Cleric", second: "Ranger");
+        var one = await Yes("Templar");
+        var characters = await _t.Members().CharactersAsync(TestDb.Guild, two);
+
+        var panel = _t.Panel().Lead(await Event(), pick: [(two, characters), (one, await _t.Members().CharactersAsync(TestDb.Guild, one))]);
+
+        var menu = Menus(panel).Single(m => m.CustomId.StartsWith(ManagePanel.CharacterFor + ":"));
+        Assert.Equal($"{ManagePanel.CharacterFor}:{_id}:{two}:0", menu.CustomId);
+        Assert.Equal(characters.Select(c => $"{c.Id}"), menu.Options.Select(o => o.Value));
+        Assert.Equal($"{characters[0].Id}", menu.Options.Single(o => o.IsDefault == true).Value);
+        Assert.Contains(Menus(panel), m => m.CustomId.StartsWith(ManagePanel.Who + ":"));
+    }
+
+    [Fact]
+    public async Task The_fullest_lead_panel_stays_within_discord_limits()
+    {
+        var pick = new List<(ulong, IReadOnlyList<Character>)>();
+        for (var i = 0; i < 30; i++)
+        {
+            var user = await Yes("Cleric", second: "Ranger");
+            if (i < 10) await Place(user, i / 5, i % 5);
+            pick.Add((user, await _t.Members().CharactersAsync(TestDb.Guild, user)));
+        }
+
+        var panel = _t.Panel().Lead(await Event(), "notice", ManagePanel.TellThem, pick);
+
+        Assert.True(All(panel).Count <= 40, $"{All(panel).Count} components");
+        Assert.Equal(ManagePanel.CharacterMenusMax, Menus(panel).Count(m => m.CustomId.StartsWith(ManagePanel.CharacterFor + ":")));
+        Assert.All(Menus(panel).Where(m => m.Type == ComponentType.SelectMenu), m => Assert.InRange(m.Options.Count, 1, ManagePanel.MenuMax));
+    }
+
+    [Fact]
+    public async Task A_lead_can_change_someones_character_and_another_class_leaves_the_party()
+    {
+        var other = await Yes("Templar");
+        var user = await Yes("Cleric", second: "Ranger");
+        await _t.Members().RegisterAsync(TestDb.Guild, user, new ProfileInput($"E{user}", "Cleric", null, null));
+        var characters = await _t.Members().CharactersAsync(TestDb.Guild, user);
+        await Place(user, 0, 4);
+        await _t.EventsSvc().CloseAsync(TestDb.Guild, _id, Lead);
+        var signedAt = (await Event()).Signups.Single(s => s.Member.DiscordUserId == user).SignedAtUtc;
+        _t.Clock.Now = _t.Clock.Now.AddHours(1);
+
+        var sameClass = await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, user, characters[2].Id);
+        Assert.True(sameClass.Ok, sameClass.Error);
+        Assert.Equal(4, (await Event()).Signups.Single(s => s.Member.DiscordUserId == user).SlotIndex);
+
+        var otherClass = await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, user, characters[1].Id);
+        Assert.True(otherClass.Ok, otherClass.Error);
+        var signup = (await Event()).Signups.Single(s => s.Member.DiscordUserId == user);
+        Assert.Equal(characters[1].Id, signup.CharacterId);
+        Assert.Null(signup.PartyIndex);
+        Assert.Equal(signedAt, signup.SignedAtUtc);
+
+        Assert.False((await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, user, characters[1].Id)).Ok);
+        Assert.False((await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, user, 9999)).Ok);
+        await _t.EventsSvc().RemoveAsync(TestDb.Guild, _id, Lead, other);
+        Assert.False((await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, other, characters[0].Id)).Ok);
+    }
+
+    [Fact]
     public async Task Members_see_their_place_and_can_switch_characters()
     {
         var user = await Yes("Cleric", second: "Ranger");

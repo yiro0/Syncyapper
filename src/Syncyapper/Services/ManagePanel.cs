@@ -35,6 +35,12 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
     public const string Character = "mng-char";
     public const string Empty = "none";
     public const string Toggle = "mng-opt";
+    public const string TakeOut = "mng-out";
+    public const string Who = "mng-who";
+    public const string CharacterFor = "mng-charfor";
+
+    /// <summary>At most this many people get a character menu at once.</summary>
+    public const int CharacterMenusMax = 3;
 
     /// <summary>Switches a Lead can turn on in the panel, kept in the menus' ids.</summary>
     public const int TellThem = 1;
@@ -55,7 +61,7 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
     ];
 
     /// <summary>Main Lead panel: what's going on, plus everything a Lead can change.</summary>
-    public MessageComponent Lead(SanctuaryEvent ev, string? notice = null, int options = 0)
+    public MessageComponent Lead(SanctuaryEvent ev, string? notice = null, int options = 0, IReadOnlyList<(ulong UserId, IReadOnlyList<Character> Characters)>? pick = null)
     {
         var active = Active(ev);
         var placed = active.Count(IsPlaced);
@@ -79,6 +85,29 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
                 foreach (var s in active.OrderBy(s => s.SignedAtUtc).Take(MenuMax))
                     remove.AddOption(s.Character.FullName, s.Member.DiscordUserId.ToString(), Where(s), emote: icons.Find(s.Character.Class));
                 card.WithActionRow(new ActionRowBuilder().WithSelectMenu(remove.WithMaxValues(Math.Min(PickMax, remove.Options.Count))));
+
+                var who = new SelectMenuBuilder().WithCustomId($"{Who}:{ev.Id}:{options}").WithPlaceholder("Change someone's character…");
+                foreach (var s in active.OrderBy(s => s.SignedAtUtc).Take(MenuMax))
+                    who.AddOption(s.Character.FullName, s.Member.DiscordUserId.ToString(), Where(s), emote: icons.Find(s.Character.Class));
+                card.WithActionRow(new ActionRowBuilder().WithSelectMenu(who));
+            }
+            var placedPeople = active.Where(IsPlaced).OrderBy(s => s.PartyIndex).ThenBy(s => s.SlotIndex).Take(MenuMax).ToList();
+            if (placedPeople.Count > 0)
+            {
+                var takeOut = new SelectMenuBuilder().WithCustomId($"{TakeOut}:{ev.Id}:{options}").WithPlaceholder("Take out of their party (they stay signed up)…").WithMinValues(1);
+                foreach (var s in placedPeople)
+                    takeOut.AddOption(s.Character.FullName, s.Member.DiscordUserId.ToString(), Where(s), emote: icons.Find(s.Character.Class));
+                card.WithActionRow(new ActionRowBuilder().WithSelectMenu(takeOut.WithMaxValues(Math.Min(PickMax, placedPeople.Count))));
+            }
+            foreach (var (userId, characters) in (pick ?? []).Where(p => p.Characters.Count > 1).Take(CharacterMenusMax))
+            {
+                var current = active.FirstOrDefault(s => s.Member.DiscordUserId == userId);
+                if (current is null) continue;
+                var menu = new SelectMenuBuilder().WithCustomId($"{CharacterFor}:{ev.Id}:{userId}:{options}").WithPlaceholder($"Character for {current.Character.FullName}");
+                foreach (var c in characters.Take(MenuMax))
+                    menu.AddOption(c.FullName, c.Id.ToString(), $"{c.Class}{CombatPower.Suffix(c.CombatPower)}", emote: icons.Find(c.Class), isDefault: c.Id == current.CharacterId);
+                card.WithTextDisplay($"Which character does <@{userId}> bring?");
+                card.WithActionRow(new ActionRowBuilder().WithSelectMenu(menu));
             }
             var ping = new SelectMenuBuilder().WithCustomId($"{Ping}:{ev.Id}").WithPlaceholder("Ping a group…");
             foreach (var (who, label) in PingGroups) ping.AddOption(label, who.ToString());
