@@ -151,6 +151,29 @@ public enum ReminderPreset
     Custom
 }
 
+/// <summary>A reminder for one person, set up by a Lead. It comes on top of the server's reminders.</summary>
+public sealed class PersonalReminder
+{
+    public int Id { get; set; }
+    public ulong GuildId { get; set; }
+    public ulong UserId { get; set; }
+
+    /// <summary>Null = every event.</summary>
+    public int? EventId { get; set; }
+
+    public int BeforeMinutes { get; set; }
+
+    /// <summary>Repeats this often before that, only for reminders that wait for an answer.</summary>
+    public int? EveryMinutes { get; set; }
+
+    public bool Dm { get; set; }
+
+    /// <summary>True = only while they haven't answered. False = once, unless they said No.</summary>
+    public bool UntilAnswered { get; set; }
+
+    public ulong CreatedByUserId { get; set; }
+}
+
 /// <summary>A reminder that was already sent (or tried), so it's never sent twice.</summary>
 public sealed class SentReminder
 {

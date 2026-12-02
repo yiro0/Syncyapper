@@ -180,6 +180,45 @@ namespace Syncyapper.Data.Migrations
                     b.ToTable("Members");
                 });
 
+            modelBuilder.Entity("Syncyapper.Data.PersonalReminder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BeforeMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Dm")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EventId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EveryMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("UntilAnswered")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId");
+
+                    b.HasIndex("GuildId", "UserId");
+
+                    b.ToTable("PersonalReminders");
+                });
+
             modelBuilder.Entity("Syncyapper.Data.PingMessage", b =>
                 {
                     b.Property<int>("Id")
@@ -367,6 +406,14 @@ namespace Syncyapper.Data.Migrations
                         .HasForeignKey("GuildId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Syncyapper.Data.PersonalReminder", b =>
+                {
+                    b.HasOne("Syncyapper.Data.SanctuaryEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Syncyapper.Data.PingMessage", b =>

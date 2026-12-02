@@ -39,6 +39,7 @@ Member:
 - `/member update [character] …` – change any detail of a character (your default one if not picked), `make_default` to use it when signing up, `hide_stats` to remove its CP and GS
 - `/member remove character` – remove a character
 - `/member view [user]` – your profile (Leads can view anyone)
+- **Manage** button on the event post – your answer, your place and a character switch. Leads get the event panel instead (see below)
 - `/signup event [response] [character]` – answer Yes or No (same as the buttons on the event post). No asks to confirm. The answer stays until the other one is given. Uses your default character; with several the bot asks which one
 - `/help` – every command in Polish and English (shows only what you can use)
 - `/unregister` – leave all open events; no sign ups or pings until you `/register` again
@@ -57,7 +58,8 @@ Lead:
 - `/event close | cancel | reopen event`
 - `/event ping event who [message]` – ping everyone who said Yes, hasn't answered, is in a party or isn't
 - `/event takeover event` – become the event's Lead, so Lead pings go to you
-- `/reminders [preset] [custom] [event]` – Default, None or Custom reminders for the server or one event
+- `/reminders [preset] [custom] [event]` – menus to pick a preset, add a reminder for a group (who → when → where) or for one person (once, or until they answer), and remove one. Typing a preset or custom text still works. Without `event` it changes the whole server, and reminders for one person then go out for every event
+- **Manage** button on the event post (Leads) – a private panel: a menu per party slot (picking someone from another slot swaps them, "empty" takes them out), sign people up or take them off (several at once), ping a group, reschedule (with or without a ping), close or reopen, settle parties, and the event's reminders
 - `/party assign event user party slot` – place a signed-up member; slot autocomplete shows who holds each slot; a taken slot is swapped
 - `/party unassign event user`, `/party clear event`
 - `/party settle event [settled]` – parties are final: everyone in a party is told their spot

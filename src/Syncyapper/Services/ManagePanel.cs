@@ -83,6 +83,7 @@ public sealed class ManagePanel(ClassIcons icons, IOptionsSnapshot<SanctuaryOpti
         {
             buttons.WithButton("Reschedule", $"{Reschedule}:{ev.Id}:0", ButtonStyle.Secondary);
             buttons.WithButton("Reschedule + ping", $"{Reschedule}:{ev.Id}:1", ButtonStyle.Secondary);
+            buttons.WithButton("Reminders", $"{ReminderPanel.Home}:{ev.Id}", ButtonStyle.Secondary);
             buttons.WithButton(ev.SettledAtUtc is null ? "Settle parties" : "Unsettle parties", $"{Settle}:{ev.Id}", ButtonStyle.Primary);
         }
         buttons.WithButton(ev.Status == EventStatus.Open ? "Close sign-ups" : "Reopen sign-ups", $"{Status}:{ev.Id}",

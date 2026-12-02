@@ -118,6 +118,15 @@ public sealed class ReminderOptions
     /// <summary>How long before the start the Lead is told once which places nobody fits. 0 = never.</summary>
     public int MissingSlotsHours { get; set; } = 24;
 
+    /// <summary>Times offered in the /reminders menus.</summary>
+    public List<string> MenuTimes { get; set; } = ["10m", "30m", "1h", "2h", "6h", "12h", "1d", "2d", "3d", "5d", "7d"];
+
+    /// <summary>How often a reminder can repeat, offered in the /reminders menus.</summary>
+    public List<string> MenuRepeats { get; set; } = ["12h", "1d", "2d"];
+
+    /// <summary>Most reminders one person can have.</summary>
+    public int MaxPersonal { get; set; } = 10;
+
     public int ManualPingCooldownMinutes { get; set; } = 5;
     public int ManualPingMaxLength { get; set; } = 300;
 }

@@ -171,8 +171,8 @@
     {
       "Command": "/reminders",
       "For": "Lead",
-      "Pl": "Pokazuje lub zmienia automatyczne przypomnienia.",
-      "En": "Shows or changes automatic reminders."
+      "Pl": "Przypomnienia w menu: preset, dodanie dla grupy lub jednej osoby, usunięcie.",
+      "En": "Reminders with menus: preset, add for a group or one person, remove."
     },
     {
       "Command": "/setup",

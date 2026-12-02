@@ -10,6 +10,7 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
     public DbSet<Signup> Signups => Set<Signup>();
     public DbSet<GuildSettings> GuildSettings => Set<GuildSettings>();
     public DbSet<SentReminder> SentReminders => Set<SentReminder>();
+    public DbSet<PersonalReminder> PersonalReminders => Set<PersonalReminder>();
     public DbSet<PingMessage> PingMessages => Set<PingMessage>();
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
@@ -63,6 +64,12 @@ public sealed class BotDbContext(DbContextOptions<BotDbContext> options) : DbCon
         {
             e.HasKey(s => new { s.EventId, s.Rule, s.DueAtUtc });
             e.HasOne<SanctuaryEvent>().WithMany().HasForeignKey(s => s.EventId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<PersonalReminder>(e =>
+        {
+            e.HasIndex(r => new { r.GuildId, r.UserId });
+            e.HasOne<SanctuaryEvent>().WithMany().HasForeignKey(r => r.EventId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<PingMessage>(e =>

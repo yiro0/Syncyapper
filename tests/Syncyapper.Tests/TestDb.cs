@@ -63,6 +63,8 @@ public sealed class TestDb : IDisposable
 
     public ManagePanel Panel() => new(Icons, Snap(Sanctuary));
 
+    public ReminderPanel ReminderMenus() => new(Snap(Reminder));
+
     public PostOptions PostOpt { get; } = new();
     public BackupFiles Files => new(Monitor(PostOpt), Clock, NullLogger<BackupFiles>.Instance);
 

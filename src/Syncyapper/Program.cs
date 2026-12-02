@@ -45,6 +45,7 @@ builder.Services.AddHttpClient();
 builder.Services.AddSingleton<BackupFiles>();
 builder.Services.AddScoped<EventBoard>();
 builder.Services.AddScoped<ManagePanel>();
+builder.Services.AddScoped<ReminderPanel>();
 builder.Services.AddSingleton<MemberList>();
 builder.Services.AddScoped<EventPosts>();
 builder.Services.AddScoped<EventBackupService>();

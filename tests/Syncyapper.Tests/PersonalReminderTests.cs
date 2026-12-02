@@ -1,0 +1,293 @@
+using Discord;
+using Syncyapper.Data;
+using Syncyapper.Services;
+
+namespace Syncyapper.Tests;
+
+public sealed class PersonalReminderTests : IDisposable
+{
+    private readonly TestDb _t = new();
+    private readonly FakeNotifier _n = new();
+    private const ulong Lead = 1, Alice = 2, Bob = 3, Stranger = 4, Channel = 9;
+    private int _id;
+    private DateTime Start { get; set; }
+
+    private async Task Setup(double daysAhead = 5)
+    {
+        Start = _t.Clock.Now.UtcDateTime.AddDays(daysAhead);
+        _id = await NewEvent(daysAhead);
+        foreach (var (user, name) in new[] { (Alice, "Alice"), (Bob, "Bob") })
+            await _t.Members().RegisterAsync(TestDb.Guild, user, new ProfileInput(name, "Cleric", null, null));
+        await _t.ReminderSettings().SetAsync(TestDb.Guild, Lead, null, ReminderPreset.None, null);
+    }
+
+    private async Task<int> NewEvent(double daysAhead)
+    {
+        var unix = _t.Clock.Now.AddDays(daysAhead).ToUnixTimeSeconds();
+        var ev = (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "Ludra", $"<t:{unix}>", null, Channel)).Value!;
+        await _t.EventsSvc().SetPostAsync(ev.Id, ev.ChannelId, 55, PostStyle.V1);
+        await _t.Parties().SettleAsync(TestDb.Guild, ev.Id, Lead, true);
+        return ev.Id;
+    }
+
+    private Task<Result<PersonalReminder>> Add(ulong user, double beforeHours, bool dm = true, bool until = false, double? everyHours = null, bool everyEvent = false) =>
+        _t.ReminderSettings().AddPersonalAsync(TestDb.Guild, Lead, user, everyEvent ? null : _id, TimeSpan.FromHours(beforeHours),
+            everyHours is { } e ? TimeSpan.FromHours(e) : null, dm, until);
+
+    private async Task RunAt(TimeSpan beforeStart)
+    {
+        _t.Clock.Now = new DateTimeOffset(Start - beforeStart, TimeSpan.Zero);
+        await _t.Reminders(_n).RunAsync();
+    }
+
+    private static TimeSpan Hours(double h) => TimeSpan.FromHours(h);
+
+    [Fact]
+    public async Task A_one_time_reminder_goes_to_that_person_once()
+    {
+        await Setup();
+        await _t.EventsSvc().RespondAsync(TestDb.Guild, _id, Alice, SignupStatus.SignedUp);
+        Assert.True((await Add(Alice, 2)).Ok);
+
+        await RunAt(Hours(3));
+        Assert.Empty(_n.Dms);
+        await RunAt(Hours(2));
+        await RunAt(Hours(1.9));
+
+        var dm = Assert.Single(_n.Dms);
+        Assert.Equal(Alice, dm.User);
+        Assert.Contains("Ludra", dm.Text);
+        Assert.Empty(_n.Posts);
+    }
+
+    [Fact]
+    public async Task A_one_time_reminder_skips_someone_who_said_no()
+    {
+        await Setup();
+        await _t.EventsSvc().RespondAsync(TestDb.Guild, _id, Alice, SignupStatus.Declined);
+        await Add(Alice, 2);
+
+        await RunAt(Hours(2));
+
+        Assert.Empty(_n.Dms);
+    }
+
+    [Fact]
+    public async Task A_one_time_reminder_also_reaches_someone_who_has_not_answered()
+    {
+        await Setup();
+        await Add(Bob, 2);
+
+        await RunAt(Hours(2));
+
+        Assert.Equal(Bob, Assert.Single(_n.Dms).User);
+    }
+
+    [Fact]
+    public async Task A_reminder_until_they_answer_repeats_and_stops_once_they_do()
+    {
+        await Setup();
+        await Add(Bob, 24, until: true, everyHours: 24);
+
+        await RunAt(Hours(72));
+        await RunAt(Hours(48));
+        await _t.EventsSvc().RespondAsync(TestDb.Guild, _id, Bob, SignupStatus.Declined);
+        await RunAt(Hours(24));
+
+        Assert.Equal(2, _n.Dms.Count);
+        Assert.All(_n.Dms, d => Assert.Contains("Yes or No", d.Text));
+    }
+
+    [Fact]
+    public async Task A_reminder_until_they_answer_stops_when_sign_ups_close()
+    {
+        await Setup();
+        await Add(Bob, 24, until: true);
+        await _t.EventsSvc().CloseAsync(TestDb.Guild, _id, Lead);
+
+        await RunAt(Hours(24));
+
+        Assert.Empty(_n.Dms);
+    }
+
+    [Fact]
+    public async Task A_channel_reminder_pings_only_that_person()
+    {
+        await Setup();
+        await Add(Alice, 2, dm: false);
+
+        await RunAt(Hours(2));
+
+        var post = Assert.Single(_n.Posts);
+        Assert.Equal(Channel, post.Channel);
+        Assert.Equal([Alice], post.Ping.Users);
+        Assert.Empty(_n.Dms);
+    }
+
+    [Fact]
+    public async Task A_reminder_for_every_event_reaches_each_event_and_one_for_an_event_only_that_one()
+    {
+        await Setup();
+        await Add(Alice, 2, everyEvent: true);
+        await Add(Bob, 2);
+        var other = await NewEvent(5);
+
+        await RunAt(Hours(2));
+
+        Assert.Equal(2, _n.Dms.Count(d => d.User == Alice));
+        Assert.Single(_n.Dms, d => d.User == Bob);
+        Assert.Contains(_n.Dms, d => d.User == Alice && d.Text.Contains($"#{other}"));
+    }
+
+    [Fact]
+    public async Task Nobody_gets_a_reminder_after_leaving_the_server_or_unregistering()
+    {
+        await Setup();
+        await Add(Alice, 2);
+        await Add(Bob, 2);
+        _n.LeftServer.Add(Alice);
+        await _t.Members().UnregisterAsync(TestDb.Guild, Bob);
+
+        await RunAt(Hours(2));
+
+        Assert.Empty(_n.Dms);
+    }
+
+    [Fact]
+    public async Task Leads_get_a_clear_answer_for_reminders_that_cannot_work()
+    {
+        await Setup();
+
+        Assert.False((await Add(Stranger, 2)).Ok);
+        Assert.True((await Add(Alice, 2)).Ok);
+        Assert.False((await Add(Alice, 2)).Ok);
+        Assert.False((await Add(Alice, 24, until: true, everyHours: 1)).Ok);
+        for (var i = 3; i < 3 + _t.Reminder.MaxPersonal - 1; i++) Assert.True((await Add(Alice, i)).Ok);
+        Assert.False((await Add(Alice, 99)).Ok);
+    }
+
+    [Fact]
+    public async Task A_one_time_reminder_never_repeats()
+    {
+        await Setup();
+
+        var r = await Add(Alice, 2, everyHours: 24);
+
+        Assert.Null(r.Value!.EveryMinutes);
+    }
+
+    [Fact]
+    public async Task Removing_a_reminder_stops_it()
+    {
+        await Setup();
+        var r = await Add(Alice, 2);
+
+        Assert.True((await _t.ReminderSettings().RemovePersonalAsync(TestDb.Guild, Lead, r.Value!.Id)).Ok);
+        await RunAt(Hours(2));
+
+        Assert.Empty(_n.Dms);
+        Assert.False((await _t.ReminderSettings().RemovePersonalAsync(TestDb.Guild, Lead, r.Value!.Id)).Ok);
+    }
+
+    [Fact]
+    public async Task An_event_lists_its_own_reminders_and_the_every_event_ones()
+    {
+        await Setup();
+        await Add(Alice, 2, everyEvent: true);
+        await Add(Bob, 2);
+        var other = await NewEvent(5);
+
+        Assert.Equal(2, (await _t.ReminderSettings().PersonalAsync(TestDb.Guild, _id)).Count);
+        Assert.Single(await _t.ReminderSettings().PersonalAsync(TestDb.Guild, other));
+        Assert.Single(await _t.ReminderSettings().PersonalAsync(TestDb.Guild, null));
+    }
+
+    [Fact]
+    public async Task Adding_a_group_reminder_keeps_the_ones_in_effect()
+    {
+        await _t.Members().RegisterAsync(TestDb.Guild, Alice, new ProfileInput("Alice", "Cleric", null, null));
+        var s = _t.ReminderSettings();
+        var defaults = (await s.RulesAsync(TestDb.Guild, null)).Count;
+
+        Assert.True((await s.AddRuleAsync(TestDb.Guild, Lead, null, "going 30m dm")).Ok);
+
+        var rules = await s.RulesAsync(TestDb.Guild, null);
+        Assert.Equal(defaults + 1, rules.Count);
+        Assert.Equal("going 30m dm", ReminderRules.Format(rules[^1]));
+        Assert.False((await s.AddRuleAsync(TestDb.Guild, Lead, null, "going 30m dm")).Ok);
+        Assert.False((await s.AddRuleAsync(TestDb.Guild, Lead, null, "yes 1d channel; yes 2d channel")).Ok);
+    }
+
+    [Fact]
+    public async Task An_event_starts_from_the_server_reminders_and_removing_the_last_turns_them_off()
+    {
+        Start = _t.Clock.Now.UtcDateTime.AddDays(5);
+        _id = await NewEvent(5);
+        var s = _t.ReminderSettings();
+        await s.SetAsync(TestDb.Guild, Lead, null, ReminderPreset.Custom, "yes 1d channel");
+
+        await s.AddRuleAsync(TestDb.Guild, Lead, _id, "yes 2h channel");
+        Assert.Equal(["yes 1d channel", "yes 2h channel"], (await s.RulesAsync(TestDb.Guild, _id)).Select(ReminderRules.Format));
+        Assert.Single(await s.RulesAsync(TestDb.Guild, null));
+
+        await s.RemoveRuleAsync(TestDb.Guild, Lead, _id, 0);
+        await s.RemoveRuleAsync(TestDb.Guild, Lead, _id, 0);
+        Assert.Empty(await s.RulesAsync(TestDb.Guild, _id));
+        Assert.Contains("None", await s.DescribeAsync(TestDb.Guild, _id));
+        Assert.False((await s.RemoveRuleAsync(TestDb.Guild, Lead, _id, 0)).Ok);
+    }
+
+    [Fact]
+    public void Rules_read_back_the_same_after_being_written_out()
+    {
+        var rules = ReminderRules.Parse(_t.Reminder.Default + "; noreaction 90m every 12h channel unless-voice", _t.Reminder).Value!;
+
+        Assert.Equal(rules, ReminderRules.Parse(string.Join("; ", rules.Select(ReminderRules.Format)), _t.Reminder).Value!);
+        Assert.Equal("noreaction 90m every 12h channel unless-voice", ReminderRules.Format(rules[^1]));
+    }
+
+    [Fact]
+    public async Task Reminder_menus_offer_what_fits_each_group()
+    {
+        await Setup();
+        var panel = _t.ReminderMenus();
+
+        var noAnswer = Menus(panel.GroupPlace(_id, "noreaction", "1d")).Single();
+        var going = Menus(panel.GroupPlace(_id, "going", "10m")).Single();
+        var once = Menus(panel.PersonPlace(_id, Alice, ReminderPanel.Once, "2h")).Single();
+        var until = Menus(panel.PersonPlace(_id, Alice, ReminderPanel.UntilAnswered, "1d")).Single();
+        var times = Menus(panel.GroupTime(_id, "yes")).Single();
+
+        Assert.DoesNotContain(noAnswer.Options, o => o.Value.StartsWith("dm"));
+        Assert.Contains(going.Options, o => o.Value == "dm unless-voice");
+        Assert.Equal(["dm", "channel"], once.Options.Select(o => o.Value));
+        Assert.Contains(until.Options, o => o.Value == "dm 1d");
+        Assert.Equal(_t.Reminder.MenuTimes, times.Options.Select(o => o.Value));
+        Assert.All(noAnswer.Options.Select(o => ReminderRules.Parse($"noreaction 1d {o.Value}", _t.Reminder)), r => Assert.True(r.Ok, r.Error));
+        Assert.All(going.Options.Select(o => ReminderRules.Parse($"going 10m {o.Value}", _t.Reminder)), r => Assert.True(r.Ok, r.Error));
+    }
+
+    [Fact]
+    public async Task Reminder_panel_only_offers_removing_when_there_is_something_to_remove()
+    {
+        await Setup();
+        var panel = _t.ReminderMenus();
+        var s = _t.ReminderSettings();
+        var ev = (await _t.EventsSvc().GetAsync(TestDb.Guild, _id))!;
+
+        var empty = panel.Main(ev, "", [], [], _ => "x");
+        await Add(Alice, 2);
+        var full = panel.Main(ev, "", await s.RulesAsync(TestDb.Guild, _id), await s.PersonalAsync(TestDb.Guild, _id), _ => "Alice");
+
+        Assert.DoesNotContain(Menus(empty), m => m.CustomId.StartsWith(ReminderPanel.Remove + ":"));
+        var remove = Menus(full).Single(m => m.CustomId.StartsWith(ReminderPanel.Remove + ":"));
+        Assert.Equal("Alice (one person)", Assert.Single(remove.Options).Label);
+        Assert.Contains(Menus(full), m => m.Options.Any(o => o.Value == ReminderPanel.ServerSetting));
+    }
+
+    private static List<SelectMenuComponent> Menus(MessageComponent c) =>
+        c.Components.OfType<ContainerComponent>().SelectMany(x => x.Components).OfType<ActionRowComponent>()
+            .SelectMany(r => r.Components).OfType<SelectMenuComponent>().ToList();
+
+    public void Dispose() => _t.Dispose();
+}

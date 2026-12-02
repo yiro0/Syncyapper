@@ -44,7 +44,7 @@ public sealed class ReminderService(
 
         foreach (var id in ids.Where(e => notifier.Serves(e.GuildId)).Select(e => e.Id))
         {
-            foreach (var step in new Func<SanctuaryEvent, GuildSettings?, Task>[] { RemindAsync, TellPartiesAsync, AskLeadAsync, TellMissingAsync })
+            foreach (var step in new Func<SanctuaryEvent, GuildSettings?, Task>[] { RemindAsync, RemindPeopleAsync, TellPartiesAsync, AskLeadAsync, TellMissingAsync })
             {
                 try
                 {
@@ -222,6 +222,32 @@ public sealed class ReminderService(
         var places = missing.GroupBy(x => x.Party).Select(g => $"{Layout[g.Key].Name}: {string.Join(", ", g.Select(x => Layout[x.Party].Slots[x.Slot]))}");
         await DirectAsync(ev, "missing", LeadChannel(ev, settings),
             [(ev.LeadUserId, $"{Headline(ev)}\nNobody who signed up fits these places:\n{string.Join("\n", places)}")]);
+    }
+
+    /// <summary>Reminders a Lead set up for single people. Ones that wait for an answer stop once there is one, the others skip people who said No.</summary>
+    private async Task RemindPeopleAsync(SanctuaryEvent ev, GuildSettings? settings)
+    {
+        var all = await db.PersonalReminders.Where(r => r.GuildId == ev.GuildId && (r.EventId == ev.Id || r.EventId == null)).ToListAsync();
+        foreach (var r in all)
+        {
+            var rule = new ReminderRule(Audience.Yes, TimeSpan.FromMinutes(r.BeforeMinutes), r.EveryMinutes is { } e ? TimeSpan.FromMinutes(e) : null, r.Dm, false);
+            if (rule.DueAt(ev.StartsAtUtc, Now, TimeSpan.FromMinutes(Opt.GraceMinutes)) is not { } at) continue;
+            if (at < ev.CreatedAtUtc.AddMinutes(r.Dm ? 0 : Opt.MinEventAgeMinutes)) continue;
+            var key = $"person {r.Id}";
+            if (await db.SentReminders.AnyAsync(s => s.EventId == ev.Id && s.Rule == key && s.DueAtUtc == at)) continue;
+
+            var answer = ev.Signups.FirstOrDefault(s => s.Member.DiscordUserId == r.UserId);
+            var member = await db.Members.FirstOrDefaultAsync(m => m.GuildId == ev.GuildId && m.DiscordUserId == r.UserId);
+            var wanted = member is { IsRegistered: true } && notifier.IsInServer(ev.GuildId, r.UserId)
+                && (r.UntilAnswered ? answer is null && ev.Status == EventStatus.Open : answer?.Status != SignupStatus.Declined);
+            db.SentReminders.Add(new SentReminder { EventId = ev.Id, Rule = key, DueAtUtc = at });
+            await db.SaveChangesAsync();
+            if (!wanted) continue;
+
+            var text = Headline(ev) + (r.UntilAnswered ? "\nPlease click Yes or No on the event." : ev.VoiceChannelId is { } voice ? $"\nMeet in <#{voice}>." : "");
+            if (r.Dm) await DirectAsync(ev, $"person-{r.UserId}", ev.ChannelId, [(r.UserId, text)]);
+            else await ReplaceAsync(ev, $"person-{r.UserId}", ev.ChannelId, [new Ping($"<@{r.UserId}> {text}", [r.UserId], [])]);
+        }
     }
 
     private RosterPlan Plan(SanctuaryEvent ev) => Roster.Plan(sanctuary.Value, ev);
