@@ -38,6 +38,9 @@ public sealed class GuildSettings
     /// <summary>How many minutes before the start members' sign-ups close. Null = Events:CloseMinutesBefore.</summary>
     public int? CloseMinutesBefore { get; set; }
 
+    /// <summary>Time zone Leads type event times in. Null = Events:TimeZone.</summary>
+    public string? TimeZone { get; set; }
+
     public ReminderPreset Reminders { get; set; }
     public string? CustomReminders { get; set; }
 

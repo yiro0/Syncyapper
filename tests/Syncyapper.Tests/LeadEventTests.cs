@@ -12,7 +12,7 @@ public sealed class LeadEventTests : IDisposable
     private async Task<SanctuaryEvent> NewEvent(double hoursAhead = 240)
     {
         var ev = (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "Ludra", In(hoursAhead), null, Channel)).Value!;
-        await _t.EventsSvc().SetMessageAsync(ev, 55);
+        await _t.EventsSvc().SetPostAsync(ev.Id, ev.ChannelId, 55, PostStyle.V1);
         return ev;
     }
 

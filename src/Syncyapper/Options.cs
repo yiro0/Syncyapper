@@ -14,6 +14,9 @@ public sealed class SanctuaryOptions
     public List<string> Classes { get; set; } = [];
     public List<PartyTemplate> Parties { get; set; } = [];
 
+    /// <summary>Slot name → classes that fit it. Used for the waitlist and pings, a Lead can place anyone anywhere.</summary>
+    public Dictionary<string, List<string>> SlotClasses { get; set; } = [];
+
     /// <summary>Class name → icon file in ClassIconFolder.</summary>
     public Dictionary<string, string> ClassIcons { get; set; } = [];
 
@@ -23,8 +26,11 @@ public sealed class SanctuaryOptions
 
 public sealed class EventOptions
 {
-    /// <summary>IANA or Windows time zone id that Leads type event times in, e.g. "Europe/Warsaw".</summary>
+    /// <summary>IANA or Windows time zone id that Leads type event times in, unless the server sets its own.</summary>
     public string TimeZone { get; set; } = "UTC";
+
+    /// <summary>Time zones suggested in /setup. Any other valid one can be typed.</summary>
+    public List<string> TimeZones { get; set; } = [];
 
     /// <summary>Format Leads type event times in.</summary>
     public string DateTimeFormat { get; set; } = "yyyy-MM-dd HH:mm";
@@ -45,10 +51,27 @@ public sealed class EventOptions
     public int NoteMaxLength { get; set; } = 500;
 }
 
+public sealed class PostOptions
+{
+    /// <summary>How event posts are built. Existing posts are switched over after a restart.</summary>
+    public Data.PostStyle Style { get; set; } = Data.PostStyle.V2;
+
+    /// <summary>Folder for the text copies of events, inside the storage folder. Empty = none.</summary>
+    public string BackupFolder { get; set; } = "";
+
+    /// <summary>Copies that haven't changed for this long are deleted.</summary>
+    public int BackupDays { get; set; } = 60;
+    public int RestoreMaxSignups { get; set; } = 300;
+    public int RestoreMaxBytes { get; set; } = 500_000;
+}
+
 public sealed class ProfileOptions
 {
     /// <summary>How many characters one user can have in a server.</summary>
     public int MaxCharacters { get; set; } = 6;
+
+    /// <summary>Characters on one page of /members view.</summary>
+    public int MembersPageSize { get; set; } = 20;
 
     public int CharacterNameMaxLength { get; set; } = 32;
     public int CombatPowerMin { get; set; } = 0;
@@ -91,6 +114,18 @@ public sealed class ReminderOptions
 
     /// <summary>How many times everyone with a Lead role is pinged after that. 0 = only the event's Lead is ever pinged.</summary>
     public int LeadRolePings { get; set; }
+
+    /// <summary>How long before the start the Lead is told once which places nobody fits. 0 = never.</summary>
+    public int MissingSlotsHours { get; set; } = 24;
+
+    /// <summary>Times offered in the /reminders menus.</summary>
+    public List<string> MenuTimes { get; set; } = [];
+
+    /// <summary>How often a reminder can repeat, offered in the /reminders menus.</summary>
+    public List<string> MenuRepeats { get; set; } = [];
+
+    /// <summary>Most reminders one person can have.</summary>
+    public int MaxPersonal { get; set; } = 10;
 
     public int ManualPingCooldownMinutes { get; set; } = 5;
     public int ManualPingMaxLength { get; set; } = 300;

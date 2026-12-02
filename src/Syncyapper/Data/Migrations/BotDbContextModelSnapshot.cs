@@ -137,6 +137,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<ulong?>("SignupChannelId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("TimeZone")
+                        .HasColumnType("TEXT");
+
                     b.Property<ulong?>("VoiceChannelId")
                         .HasColumnType("INTEGER");
 
@@ -163,6 +166,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<DateTime>("RegisteredAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<ulong?>("RegisteredByUserId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("TEXT");
 
@@ -172,6 +178,45 @@ namespace Syncyapper.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Members");
+                });
+
+            modelBuilder.Entity("Syncyapper.Data.PersonalReminder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BeforeMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("Dm")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EventId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EveryMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("GuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("UntilAnswered")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<ulong>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId");
+
+                    b.HasIndex("GuildId", "UserId");
+
+                    b.ToTable("PersonalReminders");
                 });
 
             modelBuilder.Entity("Syncyapper.Data.PingMessage", b =>
@@ -241,6 +286,12 @@ namespace Syncyapper.Data.Migrations
 
                     b.Property<DateTime?>("PartiesChangedAtUtc")
                         .HasColumnType("TEXT");
+
+                    b.Property<string>("PostStyle")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("V1");
 
                     b.Property<string>("Reminders")
                         .HasColumnType("TEXT");
@@ -355,6 +406,14 @@ namespace Syncyapper.Data.Migrations
                         .HasForeignKey("GuildId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Syncyapper.Data.PersonalReminder", b =>
+                {
+                    b.HasOne("Syncyapper.Data.SanctuaryEvent", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("Syncyapper.Data.PingMessage", b =>

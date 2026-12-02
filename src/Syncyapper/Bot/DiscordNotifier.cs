@@ -38,36 +38,58 @@ public sealed class DiscordNotifier(DiscordSocketClient client, ILogger<DiscordN
         return ids;
     }
 
-    public async Task<EditResult> EditPostAsync(ulong channelId, ulong messageId, Embed embed, MessageComponent components)
+    public async Task<(EditResult Result, ulong MessageId)> SendPostAsync(ulong channelId, PostContent content)
+    {
+        ulong id = 0;
+        var result = await TryAsync($"send a post to channel {channelId}", channelId, async channel => id = (await channel.SendMessageAsync(
+            embed: content.Embed, components: content.Components, allowedMentions: AllowedMentions.None,
+            flags: content.IsV2 ? MessageFlags.ComponentsV2 : MessageFlags.None)).Id);
+        return (result, id);
+    }
+
+    public Task<EditResult> EditPostAsync(ulong channelId, ulong messageId, PostContent content) =>
+        TryAsync($"update post {messageId} in channel {channelId}", channelId, channel => channel.ModifyMessageAsync(messageId, m =>
+        {
+            m.Components = content.Components;
+            m.AllowedMentions = AllowedMentions.None;
+            if (content.IsV2)
+            {
+                m.Content = null;
+                m.Embeds = Array.Empty<Embed>();
+                m.Flags = MessageFlags.ComponentsV2;
+            }
+            else m.Embed = content.Embed;
+        }));
+
+    private async Task<EditResult> TryAsync(string what, ulong channelId, Func<IMessageChannel, Task> action)
     {
         try
         {
             if (await client.GetChannelAsync(channelId) is not IMessageChannel channel)
             {
-                logger.LogWarning("Could not update post {Message}: channel {Channel} not found", messageId, channelId);
+                logger.LogWarning("Could not {What}: channel not found", what);
                 return EditResult.Rejected;
             }
-            await channel.ModifyMessageAsync(messageId, m =>
-            {
-                m.Embed = embed;
-                m.Components = components;
-            });
+            await action(channel);
             return EditResult.Done;
         }
         catch (Exception ex)
         {
             var result = Outcome(ex);
-            logger.LogWarning(ex, "Could not update post {Message} in channel {Channel} ({Result})", messageId, channelId, result);
+            logger.LogWarning(ex, "Could not {What} ({Result})", what, result);
             return result;
         }
     }
 
-    /// <summary>Whether a failed request is worth repeating.</summary>
-    public static EditResult Outcome(Exception ex) => ex is HttpException http
-        && (int)http.HttpCode is >= 400 and < 500
-        && http.HttpCode is not (HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests)
-            ? EditResult.Rejected
-            : EditResult.Failed;
+    /// <summary>Whether a failed request is worth repeating. ArgumentException: Discord.Net itself refused the content.</summary>
+    public static EditResult Outcome(Exception ex) => ex switch
+    {
+        ArgumentException => EditResult.Invalid,
+        HttpException { HttpCode: HttpStatusCode.BadRequest } => EditResult.Invalid,
+        HttpException { HttpCode: HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests } => EditResult.Failed,
+        HttpException http when (int)http.HttpCode is >= 400 and < 500 => EditResult.Rejected,
+        _ => EditResult.Failed
+    };
 
     public async Task DeleteAsync(ulong channelId, ulong messageId)
     {
@@ -75,9 +97,9 @@ public sealed class DiscordNotifier(DiscordSocketClient client, ILogger<DiscordN
         {
             if (await client.GetChannelAsync(channelId) is IMessageChannel channel) await channel.DeleteMessageAsync(messageId);
         }
-        catch (HttpException ex)
+        catch (Exception ex)
         {
-            logger.LogDebug("Old ping {Message} not deleted: {Reason}", messageId, ex.Reason);
+            logger.LogInformation("Message {Message} not deleted: {Reason}", messageId, ex.Message);
         }
     }
 

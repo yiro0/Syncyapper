@@ -75,6 +75,39 @@ public static class ReminderRules
         return Result<IReadOnlyList<ReminderRule>>.Success(rules);
     }
 
+    /// <summary>A rule as it would be typed, so rules can be added or removed one at a time.</summary>
+    public static string Format(ReminderRule rule) =>
+        $"{Word(rule.Audience)} {Time(rule.Before)}" + (rule.Every is { } every ? $" every {Time(every)}" : "")
+        + (rule.Dm ? " dm" : " channel") + (rule.UnlessVoice ? " unless-voice" : "");
+
+    /// <summary>A rule in plain words.</summary>
+    public static string Describe(ReminderRule rule) =>
+        $"{Who(rule.Audience)} · {Time(rule.Before)} before" + (rule.Every is { } every ? $", then every {Time(every)} before that" : "")
+        + (rule.Dm ? " · DM" : " · channel") + (rule.UnlessVoice ? " (not if already in voice)" : "");
+
+    public static string Who(Audience audience) => audience switch
+    {
+        Audience.NoReaction => "No answer yet",
+        Audience.Going => "Going",
+        _ => "Signed up"
+    };
+
+    public static string Word(Audience audience) => audience switch
+    {
+        Audience.NoReaction => "noreaction",
+        Audience.Going => "going",
+        _ => "yes"
+    };
+
+    /// <summary>The shortest way to type a time: 2d, 5h or 10m.</summary>
+    public static string Time(TimeSpan time) =>
+        time.TotalMinutes % (24 * 60) == 0 ? $"{(int)time.TotalDays}d"
+        : time.TotalMinutes % 60 == 0 ? $"{(int)time.TotalHours}h"
+        : $"{(int)time.TotalMinutes}m";
+
+    /// <summary>Reads one time like 2d, 5h or 10m.</summary>
+    public static TimeSpan? ParseTime(string? word) => TryTime(word?.ToLowerInvariant(), out var time) ? time : null;
+
     private static string? Next(Queue<string> words) => words.TryDequeue(out var word) ? word : null;
 
     private static bool TryAudience(string? word, out Audience audience)

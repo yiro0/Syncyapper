@@ -9,7 +9,7 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [DefaultMemberPermissions(GuildPermission.Administrator)]
 [RequireAdmin]
-public sealed class SetupModule(GuildSettingsService settings) : InteractionModuleBase<SocketInteractionContext>
+public sealed class SetupModule(GuildSettingsService settings) : BotModule
 {
     [SlashCommand("setup", "Set up the bot for this server (no options = show current settings)")]
     public async Task Setup(
@@ -20,27 +20,27 @@ public sealed class SetupModule(GuildSettingsService settings) : InteractionModu
         [Summary("log_channel", "Channel for bot logs")] ITextChannel? logChannel = null,
         [Summary("voice_channel", "Voice channel people meet in")] IVoiceChannel? voiceChannel = null,
         [Summary("logging", "How much to log")] LogLevelSetting? logging = null,
-        [Summary("close_minutes", "Minutes before the start when members' sign-ups close (0 = at start)")] int? closeMinutes = null)
+        [Summary("close_minutes", "Minutes before the start when members' sign-ups close (0 = at start)")] int? closeMinutes = null,
+        [Summary("time_zone", "Time zone Leads type event times in, e.g. Europe/Warsaw"), Autocomplete(typeof(TimeZoneAutocomplete))] string? timeZone = null)
     {
-        var guildId = Context.Interaction.GuildId!.Value;
-        var input = new SetupInput(leadRole?.Id, memberRole?.Id, removeRole?.Id, signupChannel?.Id, logChannel?.Id, logging, voiceChannel?.Id, closeMinutes);
+        var input = new SetupInput(leadRole?.Id, memberRole?.Id, removeRole?.Id, signupChannel?.Id, logChannel?.Id, logging, voiceChannel?.Id, closeMinutes, timeZone);
 
         GuildSettings? current;
         if (input == new SetupInput())
         {
-            current = await settings.GetAsync(guildId);
+            current = await settings.GetAsync(GuildId);
         }
         else
         {
-            var result = await settings.UpdateAsync(guildId, Context.User.Id, input);
+            var result = await settings.UpdateAsync(GuildId, Context.User.Id, input);
             if (!result.Ok)
             {
-                await RespondAsync(result.Error, ephemeral: true, allowedMentions: AllowedMentions.None);
+                await FollowupAsync(result.Error, ephemeral: true, allowedMentions: AllowedMentions.None);
                 return;
             }
             current = result.Value;
         }
-        await RespondAsync(embed: Render(current ?? new GuildSettings()), ephemeral: true, allowedMentions: AllowedMentions.None);
+        await FollowupAsync(embed: Render(current ?? new GuildSettings()), ephemeral: true, allowedMentions: AllowedMentions.None);
     }
 
     private Embed Render(GuildSettings s) => new EmbedBuilder()
@@ -52,6 +52,7 @@ public sealed class SetupModule(GuildSettingsService settings) : InteractionModu
         .AddField("Log channel", Channel(s.LogChannelId, "none"), inline: true)
         .AddField("Logging", s.Logging.ToString(), inline: true)
         .AddField("Sign-ups close", settings.CloseMinutesBefore(s) is var m and > 0 ? $"{m} min before start" : "at start", inline: true)
+        .AddField("Time zone", settings.TimeZone(s), inline: true)
         .Build();
 
     private static string Roles(GuildSettings s, RoleKind kind)

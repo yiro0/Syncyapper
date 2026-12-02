@@ -9,10 +9,8 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [RequireLead]
 [Group("party", "Party setup for an event")]
-public sealed class PartyModule(PartyService parties, EventBoard board) : InteractionModuleBase<SocketInteractionContext>
+public sealed class PartyModule(PartyService parties, EventBoard board, EventPosts posts) : BotModule
 {
-    private ulong GuildId => Context.Interaction.GuildId!.Value;
-
     [SlashCommand("assign", "Put a signed-up member into a party slot (swaps if the slot is taken)")]
     public async Task Assign(
         [Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId,
@@ -23,7 +21,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
         var result = await parties.AssignAsync(GuildId, eventId, Context.User.Id, user.Id, party, slot);
         if (!result.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
 
@@ -45,7 +43,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
         var result = await parties.UnassignAsync(GuildId, eventId, Context.User.Id, user.Id);
         if (!result.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
         await Done(result.Value!, $"{user.Mention} unassigned.");
@@ -57,7 +55,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
         var result = await parties.ClearAsync(GuildId, eventId, Context.User.Id);
         if (!result.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
         await Done(result.Value!, "All parties cleared.");
@@ -71,7 +69,7 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
         var result = await parties.SettleAsync(GuildId, eventId, Context.User.Id, settled);
         if (!result.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
         await Done(result.Value!, settled ? "Parties settled. People will be told their spot shortly." : "Parties are open for changes again.");
@@ -85,16 +83,22 @@ public sealed class PartyModule(PartyService parties, EventBoard board) : Intera
         var ev = await parties.GetEventAsync(GuildId, eventId);
         if (ev is null)
         {
-            await RespondAsync("Event not found.", ephemeral: true);
+            await FollowupAsync("Event not found.", ephemeral: true);
             return;
         }
-        await RespondAsync(embed: board.BuildPartyView(ev), ephemeral: !isPublic, allowedMentions: AllowedMentions.None);
+        if (!isPublic)
+        {
+            await FollowupAsync(embed: board.BuildPartyView(ev), ephemeral: true, allowedMentions: AllowedMentions.None);
+            return;
+        }
+        await FollowupAsync("Posting the parties…", ephemeral: true);
+        await FollowupAsync(embed: board.BuildPartyView(ev), allowedMentions: AllowedMentions.None);
     }
 
     /// <summary>Reply to the Lead and update the public event post.</summary>
     private async Task Done(SanctuaryEvent ev, string text)
     {
-        await RespondAsync(text, embed: board.BuildPartyView(ev), ephemeral: true, allowedMentions: AllowedMentions.None);
-        await board.RefreshAsync(ev);
+        var updated = await posts.RefreshAsync(ev);
+        await FollowupAsync(text + Outdated(updated), embed: board.BuildPartyView(ev), ephemeral: true, allowedMentions: AllowedMentions.None);
     }
 }

@@ -19,7 +19,7 @@ public sealed class PostSyncTests : IDisposable
     private async Task<SanctuaryEvent> NewEvent(double hours = 48, ulong message = 55, ulong guild = TestDb.Guild)
     {
         var ev = (await _t.EventsSvc().CreateAsync(guild, Lead, "Ludra", In(hours), null, 9)).Value!;
-        if (message != 0) await _t.EventsSvc().SetMessageAsync(ev, message);
+        if (message != 0) await _t.EventsSvc().SetPostAsync(ev.Id, ev.ChannelId, message, PostStyle.V1);
         return ev;
     }
 
@@ -29,17 +29,17 @@ public sealed class PostSyncTests : IDisposable
         var ev = await NewEvent();
         _n.Edit = EditResult.Failed;
         var moved = (await _t.EventsSvc().RescheduleAsync(TestDb.Guild, ev.Id, Lead, In(47))).Value!;
-        Assert.False(await _t.Board(_n).RefreshAsync(moved));
+        Assert.False(await _t.Posts(_n).RefreshAsync(moved));
 
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
         Assert.Empty(_n.Edits);
 
         _n.Edit = EditResult.Done;
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
         Assert.Equal(55ul, Assert.Single(_n.Edits).Message);
         Assert.Contains($"<t:{Unix(47)}:F>", _n.Edits[0].Description);
 
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
         Assert.Single(_n.Edits);
     }
 
@@ -48,11 +48,11 @@ public sealed class PostSyncTests : IDisposable
     {
         var ev = await NewEvent();
         _n.Edit = EditResult.Failed;
-        await _t.Board(_n).RefreshAsync(ev);
+        await _t.Posts(_n).RefreshAsync(ev);
         await _t.EventsSvc().RescheduleAsync(TestDb.Guild, ev.Id, Lead, In(30));
         _n.Edit = EditResult.Done;
 
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
 
         Assert.Contains($"<t:{Unix(30)}:F>", Assert.Single(_n.Edits).Description);
     }
@@ -62,11 +62,11 @@ public sealed class PostSyncTests : IDisposable
     {
         var ev = await NewEvent();
         _n.Edit = EditResult.Failed;
-        await _t.Board(_n).RefreshAsync(ev);
+        await _t.Posts(_n).RefreshAsync(ev);
         _n.Edit = EditResult.Done;
-        Assert.True(await _t.Board(_n).RefreshAsync(ev));
+        Assert.True(await _t.Posts(_n).RefreshAsync(ev));
 
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
 
         Assert.Single(_n.Edits);
     }
@@ -76,10 +76,10 @@ public sealed class PostSyncTests : IDisposable
     {
         var ev = await NewEvent();
         _n.Edit = EditResult.Rejected;
-        Assert.False(await _t.Board(_n).RefreshAsync(ev));
+        Assert.False(await _t.Posts(_n).RefreshAsync(ev));
         _n.Edit = EditResult.Done;
 
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
 
         Assert.Empty(_n.Edits);
     }
@@ -100,8 +100,8 @@ public sealed class PostSyncTests : IDisposable
         _n.NotServed.Add(TestDb.OtherGuild);
         _t.Stale.AddAll();
 
-        await _t.Posts(_n).RunAsync();
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
 
         Assert.Equal(new ulong[] { 2, 3, 4 }, _n.Edits.Select(e => e.Message).Order());
     }
@@ -112,10 +112,10 @@ public sealed class PostSyncTests : IDisposable
         await NewEvent();
         _t.Stale.AddAll();
         _n.Edit = EditResult.Failed;
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
         _n.Edit = EditResult.Done;
 
-        await _t.Posts(_n).RunAsync();
+        await _t.Sync(_n).RunAsync();
 
         Assert.Single(_n.Edits);
     }
@@ -125,7 +125,7 @@ public sealed class PostSyncTests : IDisposable
     {
         var ev = await NewEvent(message: 0);
 
-        Assert.True(await _t.Board(_n).RefreshAsync(ev));
+        Assert.True(await _t.Posts(_n).RefreshAsync(ev));
         Assert.Empty(_n.Edits);
     }
 
@@ -142,6 +142,7 @@ public sealed class PostSyncTests : IDisposable
 
     [Theory]
     [InlineData(HttpStatusCode.NotFound, EditResult.Rejected)]
+    [InlineData(HttpStatusCode.BadRequest, EditResult.Invalid)]
     [InlineData(HttpStatusCode.Forbidden, EditResult.Rejected)]
     [InlineData(HttpStatusCode.TooManyRequests, EditResult.Failed)]
     [InlineData(HttpStatusCode.BadGateway, EditResult.Failed)]

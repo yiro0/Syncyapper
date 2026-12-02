@@ -8,6 +8,9 @@ public sealed class Member
     /// <summary>False after /unregister: can't sign up and won't be pinged.</summary>
     public bool IsRegistered { get; set; } = true;
 
+    /// <summary>The Lead who registered them, until they use the bot themselves. They aren't asked for answers until then.</summary>
+    public ulong? RegisteredByUserId { get; set; }
+
     public DateTime RegisteredAtUtc { get; set; }
     public DateTime UpdatedAtUtc { get; set; }
 
@@ -53,6 +56,13 @@ public enum EventStatus
     Cancelled
 }
 
+/// <summary>V1 = embed, V2 = components. A V2 message can't become V1 again, it has to be sent anew.</summary>
+public enum PostStyle
+{
+    V1,
+    V2
+}
+
 public sealed class SanctuaryEvent
 {
     public int Id { get; set; }
@@ -70,6 +80,7 @@ public sealed class SanctuaryEvent
 
     public ulong ChannelId { get; set; }
     public ulong MessageId { get; set; }
+    public PostStyle PostStyle { get; set; }
 
     /// <summary>Voice channel people meet in. Null = not shown.</summary>
     public ulong? VoiceChannelId { get; set; }
@@ -138,6 +149,29 @@ public enum ReminderPreset
     Default,
     None,
     Custom
+}
+
+/// <summary>A reminder for one person, set up by a Lead. It comes on top of the server's reminders.</summary>
+public sealed class PersonalReminder
+{
+    public int Id { get; set; }
+    public ulong GuildId { get; set; }
+    public ulong UserId { get; set; }
+
+    /// <summary>Null = every event.</summary>
+    public int? EventId { get; set; }
+
+    public int BeforeMinutes { get; set; }
+
+    /// <summary>Repeats this often before that, only for reminders that wait for an answer.</summary>
+    public int? EveryMinutes { get; set; }
+
+    public bool Dm { get; set; }
+
+    /// <summary>True = only while they haven't answered. False = once, unless they said No.</summary>
+    public bool UntilAnswered { get; set; }
+
+    public ulong CreatedByUserId { get; set; }
 }
 
 /// <summary>A reminder that was already sent (or tried), so it's never sent twice.</summary>

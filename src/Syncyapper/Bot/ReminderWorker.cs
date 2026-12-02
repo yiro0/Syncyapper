@@ -34,8 +34,8 @@ public sealed class ReminderWorker(
     {
         var closed = await services.GetRequiredService<EventService>()
             .CloseDueAsync(id => client.GetGuild(id) is not null, client.CurrentUser.Id);
-        var board = services.GetRequiredService<EventBoard>();
-        foreach (var ev in closed) await board.RefreshAsync(ev);
+        var posts = services.GetRequiredService<EventPosts>();
+        foreach (var ev in closed) await posts.RefreshAsync(ev);
     }
 
     private async Task Safely(string what, Func<IServiceProvider, Task> step)

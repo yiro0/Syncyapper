@@ -59,9 +59,22 @@ public sealed class TestDb : IDisposable
 
     public StalePosts Stale { get; } = new();
 
-    public EventBoard Board(INotifier? notifier = null) => new(notifier ?? new FakeNotifier(), Stale, Icons, Snap(Sanctuary));
+    public EventBoard Board() => new(Icons, Snap(Sanctuary));
 
-    public PostSync Posts(INotifier notifier) => new(EventsSvc(), Board(notifier), Stale, notifier);
+    public ManagePanel Panel() => new(Icons, Snap(Sanctuary));
+
+    public ReminderPanel ReminderMenus() => new(Snap(Reminder));
+
+    public PostOptions PostOpt { get; } = new();
+    public BackupFiles Files => new(Monitor(PostOpt), Clock, NullLogger<BackupFiles>.Instance);
+
+    public EventPosts Posts(INotifier notifier) =>
+        new(EventsSvc(), Board(), notifier, Stale, Files, Clock, Snap(PostOpt), NullLogger<EventPosts>.Instance);
+
+    public PostSync Sync(INotifier notifier) => new(EventsSvc(), Posts(notifier), Stale, Files, notifier);
+
+    public EventBackupService Backups(INotifier notifier) =>
+        new(Db, EventsSvc(), Members(), AuditLog(), notifier, Clock, Snap(Sanctuary), Snap(Events), Snap(PostOpt), Snap(Reminder));
 
     public EventService EventsSvc() => new(Db, AuditLog(), Clock, Snap(Events));
 

@@ -1,6 +1,8 @@
+using System.Text;
 using Discord;
 using Discord.Interactions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Syncyapper.Data;
 using Syncyapper.Preconditions;
 using Syncyapper.Services;
@@ -10,12 +12,11 @@ namespace Syncyapper.Modules;
 [RequireContext(ContextType.Guild)]
 [RequireLead]
 [Group("event", "Manage sanctuary events")]
-public sealed class EventModule(EventService events, EventBoard board, GuildSettingsService settings, ReminderService reminders, INotifier notifier, ILogger<EventModule> logger)
-    : InteractionModuleBase<SocketInteractionContext>
+public sealed class EventModule(EventService events, EventPosts posts, GuildSettingsService settings, ReminderService reminders, INotifier notifier, EventBackupService backups,
+    IHttpClientFactory http, IOptionsSnapshot<PostOptions> postOptions, ILogger<EventModule> logger)
+    : BotModule
 {
     private const int ListMax = 20;
-
-    private ulong GuildId => Context.Interaction.GuildId!.Value;
 
     [SlashCommand("create", "Create a sanctuary event and post its sign-up message")]
     public async Task Create(
@@ -31,11 +32,9 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             ?? Context.Channel as ITextChannel;
         if (target is null)
         {
-            await RespondAsync("Run this in a text channel or pick one.", ephemeral: true);
+            await FollowupAsync("Run this in a text channel or pick one.", ephemeral: true);
             return;
         }
-        await DeferAsync(ephemeral: true);
-
         var result = await events.CreateAsync(GuildId, Context.User.Id, sanctuary, time, note, target.Id, voice?.Id ?? defaults?.VoiceChannelId);
         if (!result.Ok)
         {
@@ -44,20 +43,13 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         }
 
         var ev = result.Value!;
-        IUserMessage msg;
-        try
+        if (await posts.PublishAsync(ev) is not EditResult.Done)
         {
-            msg = await target.SendMessageAsync(embed: board.BuildEmbed(ev), components: board.BuildButtons(ev));
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Could not post event {Event} in channel {Channel}", ev.Id, target.Id);
             await events.DiscardAsync(ev, Context.User.Id);
             await FollowupAsync($"I couldn't post in {target.Mention}, so the event wasn't created. "
                 + "I need **View Channel**, **Send Messages** and **Embed Links** there. If I have them, try again in a moment.", ephemeral: true);
             return;
         }
-        await events.SetMessageAsync(ev, msg.Id);
         await FollowupAsync($"Event {EventBoard.Jump(ev)} created in {target.Mention}.", ephemeral: true);
     }
 
@@ -67,7 +59,7 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         var open = (await events.ListManagedAsync(GuildId)).Take(ListMax).ToList();
         if (open.Count == 0)
         {
-            await RespondAsync("No events.", ephemeral: true);
+            await FollowupAsync("No events.", ephemeral: true);
             return;
         }
 
@@ -78,7 +70,7 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             return $"{EventBoard.Jump(e)} **{e.Sanctuary}** <t:{unix}:f>{(e.Status == EventStatus.Closed ? " (closed)" : "")} — "
                  + $"✅ {counts.GetValueOrDefault(SignupStatus.SignedUp)} · ❌ {counts.GetValueOrDefault(SignupStatus.Declined)}";
         });
-        await RespondAsync(embed: new EmbedBuilder().WithTitle("Events").WithDescription(string.Join("\n", lines)).Build(), ephemeral: true);
+        await FollowupAsync(embed: new EmbedBuilder().WithTitle("Events").WithDescription(string.Join("\n", lines)).Build(), ephemeral: true);
     }
 
     [SlashCommand("close", "Close sign ups for an event")]
@@ -101,7 +93,6 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         [Summary("even_if_no", "Also if they answered No")] bool evenIfNo = false,
         [Summary("tell", "Send them a message (default: yes)")] bool tell = true)
     {
-        await DeferAsync(ephemeral: true);
         var result = await events.AddAsync(GuildId, eventId, Context.User.Id, user.Id, characterId, evenIfNo);
         var ev = result.Value;
         var note = ev is { Status: EventStatus.Open } ? "Can't make it? Click No on the event." : "Can't make it? Tell a Lead.";
@@ -114,7 +105,6 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         [Summary("user")] IUser user,
         [Summary("tell", "Send them a message (default: yes)")] bool tell = true)
     {
-        await DeferAsync(ephemeral: true);
         var result = await events.RemoveAsync(GuildId, eventId, Context.User.Id, user.Id);
         await Changed(result, user, tell, $"{Context.User.Mention} took you off this event.", "was taken off");
     }
@@ -127,7 +117,7 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             return;
         }
         var ev = result.Value!;
-        var updated = await board.RefreshAsync(ev);
+        var updated = await posts.RefreshAsync(ev);
         if (tell && user.Id != Context.User.Id) await reminders.TellAsync(ev, user.Id, message);
         await FollowupAsync($"{user.Mention} {done} {EventBoard.Jump(ev)}.{Outdated(updated)}", ephemeral: true, allowedMentions: AllowedMentions.None);
     }
@@ -138,7 +128,6 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         [Summary("time", "Discord timestamp <t:unix:F>, unix seconds, or text like 2026-12-01 20:00")] string time,
         [Summary("ping", "Ping everyone who said Yes or hasn't answered (default: no)")] bool ping = false)
     {
-        await DeferAsync(ephemeral: true);
         var before = (await events.GetAsync(GuildId, eventId))?.StartsAtUtc;
         var result = await events.RescheduleAsync(GuildId, eventId, Context.User.Id, time);
         if (!result.Ok)
@@ -148,10 +137,74 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         }
         var ev = result.Value!;
         var moved = ev.StartsAtUtc != before;
-        var updated = await board.RefreshAsync(ev);
+        var updated = await posts.RefreshAsync(ev);
         if (ping && moved) await reminders.AnnounceRescheduleAsync(ev, before!.Value);
         var text = moved ? $"Event {EventBoard.Jump(ev)} moved." : $"Event {EventBoard.Jump(ev)} is already at that time, nothing was moved.";
         await FollowupAsync(text + Outdated(updated), ephemeral: true);
+    }
+
+    [SlashCommand("repost", "Send an event's post again, as it is now, and delete the old one")]
+    public async Task Repost(
+        [Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId,
+        [Summary("channel", "Where to post (default: the same channel)")] ITextChannel? channel = null,
+        [Summary("style", "V1 = the simple look, in case V2 causes problems (default: the bot's setting)")] PostStyle? style = null)
+    {
+        if (await events.GetAsync(GuildId, eventId) is not { } ev)
+        {
+            await FollowupAsync("Event not found.", ephemeral: true);
+            return;
+        }
+        var done = await posts.RepostAsync(ev, channel?.Id, style) == EditResult.Done;
+        var now = await events.GetFreshAsync(eventId);
+        await FollowupAsync(done ? $"Event {EventBoard.Jump(now!)} was posted again." : "I couldn't post it, the old post stays. Do I have access to the channel?", ephemeral: true);
+    }
+
+    [SlashCommand("backup", "Get an event as a text file that /event restore can read")]
+    public async Task Backup([Summary("event"), Autocomplete(typeof(ManagedEventAutocomplete))] int eventId)
+    {
+        if (await events.GetAsync(GuildId, eventId) is not { } ev)
+        {
+            await FollowupAsync("Event not found.", ephemeral: true);
+            return;
+        }
+        using var text = new MemoryStream(Encoding.UTF8.GetBytes(EventBackupService.ToText(ev)));
+        await FollowupWithFileAsync(text, $"event-{ev.Id}.txt", $"**{ev.Sanctuary}** as it is now. It has people's CP and GS in it, keep it private.", ephemeral: true);
+    }
+
+    [SlashCommand("restore", "Rebuild an event from a /event backup file")]
+    public async Task Restore(
+        [Summary("file", "The text file")] IAttachment file,
+        [Summary("replace", "Overwrite the event if it still exists (default: no)")] bool replace = false,
+        [Summary("channel", "Where to post if its post is gone (default: the same channel as before)")] ITextChannel? channel = null)
+    {
+        if (file.Size > postOptions.Value.RestoreMaxBytes)
+        {
+            await FollowupAsync("That file is too big to be an event backup.", ephemeral: true);
+            return;
+        }
+        string text;
+        try
+        {
+            text = await http.CreateClient().GetStringAsync(file.Url);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning("Backup file not downloaded: {Reason}", ex.Message);
+            await FollowupAsync("I couldn't download that file, try again.", ephemeral: true);
+            return;
+        }
+
+        var result = await backups.RestoreAsync(GuildId, Context.User.Id, text, replace, channel?.Id);
+        if (!result.Ok)
+        {
+            await FollowupAsync(result.Error, ephemeral: true);
+            return;
+        }
+        var ev = result.Value!;
+        var shown = ev.MessageId == 0 ? await posts.PublishAsync(ev) == EditResult.Done : await posts.RefreshAsync(ev);
+        var now = await events.GetFreshAsync(ev.Id) ?? ev;
+        await FollowupAsync($"Event {EventBoard.Jump(now)} is back with {ev.Signups.Count} answers."
+            + (shown ? "" : "\n⚠️ I couldn't show its post. Use `/event repost` and pick a channel I can write in."), ephemeral: true);
     }
 
     [SlashCommand("ping", "Ping a group of people about an event")]
@@ -160,7 +213,6 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
         [Summary("who", "Who to ping")] PingWho who,
         [Summary("message", "Optional text")] string? message = null)
     {
-        await DeferAsync(ephemeral: true);
         var result = await reminders.PingAsync(GuildId, eventId, Context.User.Id, who, message);
         await FollowupAsync(result.Ok ? $"Pinged {result.Value} people." : result.Error, ephemeral: true);
     }
@@ -173,7 +225,6 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
 
     private async Task TakeOverAsync(int eventId)
     {
-        await DeferAsync(ephemeral: true);
         var before = (await events.GetAsync(GuildId, eventId))?.LeadUserId;
         var result = await events.TakeOverAsync(GuildId, eventId, Context.User.Id);
         if (!result.Ok)
@@ -181,6 +232,7 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
             await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
+        await posts.RefreshAsync(result.Value!);
         if (before is { } previous)
             await notifier.DmAsync(previous, $"{Context.User.Mention} took over **{result.Value!.Sanctuary}** {EventBoard.Jump(result.Value)}.");
         await FollowupAsync($"You now lead {EventBoard.Jump(result.Value!)}. Party reminders will come to you.", ephemeral: true);
@@ -188,17 +240,13 @@ public sealed class EventModule(EventService events, EventBoard board, GuildSett
 
     private async Task Apply(Func<Task<Result<SanctuaryEvent>>> action, string verb)
     {
-        await DeferAsync(ephemeral: true);
         var result = await action();
         if (!result.Ok)
         {
             await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
-        var updated = await board.RefreshAsync(result.Value!);
+        var updated = await posts.RefreshAsync(result.Value!);
         await FollowupAsync($"Event {EventBoard.Jump(result.Value!)} {verb}.{Outdated(updated)}", ephemeral: true);
     }
-
-    private static string Outdated(bool updated) => updated ? ""
-        : "\n⚠️ It's saved, but I couldn't update the post. If the connection was the problem, I'll update it once it's back.";
 }

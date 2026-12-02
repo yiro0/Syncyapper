@@ -8,10 +8,8 @@ namespace Syncyapper.Modules;
 
 [RequireContext(ContextType.Guild)]
 [RequireMember]
-public sealed class RegistrationModule(MemberService members, ClassIcons icons) : InteractionModuleBase<SocketInteractionContext>
+public sealed class RegistrationModule(MemberService members, ClassIcons icons) : BotModule
 {
-    private ulong GuildId => Context.Interaction.GuildId!.Value;
-
     [SlashCommand("register", "Register a character with the bot (use again to add another one)")]
     public async Task Register(
         [Summary("character", "Character name")] string character,
@@ -26,7 +24,7 @@ public sealed class RegistrationModule(MemberService members, ClassIcons icons) 
             var cp = members.ParseCombatPower(combatPower);
             if (!cp.Ok)
             {
-                await RespondAsync(cp.Error, ephemeral: true);
+                await FollowupAsync(cp.Error, ephemeral: true);
                 return;
             }
             cpValue = cp.Value;
@@ -34,17 +32,17 @@ public sealed class RegistrationModule(MemberService members, ClassIcons icons) 
         var result = await members.RegisterAsync(GuildId, Context.User.Id, new ProfileInput(character, @class.Name, cpValue, gearScore, server));
         if (!result.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
-        await RespondAsync($"**{result.Value!.FullName}** is registered!", embed: MemberEmbeds.Profile(result.Value.Member, Context.User, icons), ephemeral: true);
+        await FollowupAsync($"**{result.Value!.FullName}** is registered!", embed: MemberEmbeds.Profile(result.Value.Member, Context.User, icons), ephemeral: true);
     }
 
     [SlashCommand("unregister", "Stop using the bot: leaves open events, no more sign ups or pings")]
     public async Task Unregister()
     {
         var result = await members.UnregisterAsync(GuildId, Context.User.Id);
-        await RespondAsync(result.Ok
+        await FollowupAsync(result.Ok
                 ? $"You're unregistered and were removed from {result.Value} open event(s). Use `/register` to come back."
                 : result.Error,
             ephemeral: true);
@@ -54,10 +52,8 @@ public sealed class RegistrationModule(MemberService members, ClassIcons icons) 
 [RequireContext(ContextType.Guild)]
 [RequireMember]
 [Group("member", "Your character profile")]
-public sealed class MemberModule(MemberService members, ClassIcons icons, IServiceProvider services) : InteractionModuleBase<SocketInteractionContext>
+public sealed class MemberModule(MemberService members, ClassIcons icons, IServiceProvider services) : BotModule
 {
-    private ulong GuildId => Context.Interaction.GuildId!.Value;
-
     [SlashCommand("update", "Update a character (only fill what changed)")]
     public async Task Update(
         [Summary("character", "Which character (default: your default one)"), Autocomplete(typeof(OwnCharacterAutocomplete))] int? characterId = null,
@@ -75,7 +71,7 @@ public sealed class MemberModule(MemberService members, ClassIcons icons, IServi
             var cp = members.ParseCombatPower(combatPower);
             if (!cp.Ok)
             {
-                await RespondAsync(cp.Error, ephemeral: true);
+                await FollowupAsync(cp.Error, ephemeral: true);
                 return;
             }
             cpValue = cp.Value;
@@ -83,7 +79,7 @@ public sealed class MemberModule(MemberService members, ClassIcons icons, IServi
         var input = new ProfileInput(name, @class?.Name, cpValue, gearScore, server);
         if (hideStats && (cpValue is not null || gearScore is not null))
         {
-            await RespondAsync("Either fill in CP and GS or hide them, not both.", ephemeral: true);
+            await FollowupAsync("Either fill in CP and GS or hide them, not both.", ephemeral: true);
             return;
         }
 
@@ -95,17 +91,17 @@ public sealed class MemberModule(MemberService members, ClassIcons icons, IServi
             result = await members.SetDefaultAsync(GuildId, Context.User.Id, characterId);
         if (!result!.Ok)
         {
-            await RespondAsync(result.Error, ephemeral: true);
+            await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
-        await RespondAsync("Profile updated.", embed: MemberEmbeds.Profile(result.Value!.Member, Context.User, icons), ephemeral: true);
+        await FollowupAsync("Profile updated.", embed: MemberEmbeds.Profile(result.Value!.Member, Context.User, icons), ephemeral: true);
     }
 
     [SlashCommand("remove", "Remove one of your characters")]
     public async Task Remove([Summary("character", "Which character"), Autocomplete(typeof(OwnCharacterAutocomplete))] int characterId)
     {
         var result = await members.RemoveCharacterAsync(GuildId, Context.User.Id, characterId);
-        await RespondAsync(result.Ok ? $"**{result.Value!.FullName}** was removed." : result.Error, ephemeral: true);
+        await FollowupAsync(result.Ok ? $"**{result.Value!.FullName}** was removed." : result.Error, ephemeral: true);
     }
 
     [SlashCommand("view", "Show a profile (yours by default; Leads can view anyone)")]
@@ -114,18 +110,18 @@ public sealed class MemberModule(MemberService members, ClassIcons icons, IServi
         user ??= Context.User;
         if (user.Id != Context.User.Id && !await Access.HasAsync(Context, services, RoleKind.Lead))
         {
-            await RespondAsync("Only Leads can view other members' profiles.", ephemeral: true);
+            await FollowupAsync("Only Leads can view other members' profiles.", ephemeral: true);
             return;
         }
 
         var member = await members.FindAsync(GuildId, user.Id);
         if (member is null)
         {
-            await RespondAsync(user.Id == Context.User.Id ? "You're not registered yet. Use `/register`." : $"{user.Mention} isn't registered.",
+            await FollowupAsync(user.Id == Context.User.Id ? "You're not registered yet. Use `/register`." : $"{user.Mention} isn't registered.",
                 ephemeral: true, allowedMentions: AllowedMentions.None);
             return;
         }
-        await RespondAsync(embed: MemberEmbeds.Profile(member, user, icons), ephemeral: true);
+        await FollowupAsync(embed: MemberEmbeds.Profile(member, user, icons), ephemeral: true);
     }
 }
 

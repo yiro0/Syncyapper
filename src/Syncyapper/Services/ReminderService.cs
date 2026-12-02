@@ -28,6 +28,7 @@ public sealed class ReminderService(
     private const int DiscordMentionsMax = 100;
 
     public const string TakeOverButton = "take-over";
+    private const string MissingRule = "missing";
 
     private ReminderOptions Opt => options.Value;
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -43,7 +44,7 @@ public sealed class ReminderService(
 
         foreach (var id in ids.Where(e => notifier.Serves(e.GuildId)).Select(e => e.Id))
         {
-            foreach (var step in new Func<SanctuaryEvent, GuildSettings?, Task>[] { RemindAsync, TellPartiesAsync, AskLeadAsync })
+            foreach (var step in new Func<SanctuaryEvent, GuildSettings?, Task>[] { RemindAsync, RemindPeopleAsync, TellPartiesAsync, AskLeadAsync, TellMissingAsync })
             {
                 try
                 {
@@ -66,6 +67,7 @@ public sealed class ReminderService(
     {
         var ev = await db.Events
             .Include(e => e.Signups).ThenInclude(s => s.Member)
+            .Include(e => e.Signups).ThenInclude(s => s.Character)
             .FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
         if (ev is null) return Result<int>.Fail("Event not found.");
         if (ev.Status == EventStatus.Cancelled) return Result<int>.Fail("That event is cancelled.");
@@ -91,6 +93,25 @@ public sealed class ReminderService(
         await ReplaceAsync(ev, "manual", ev.ChannelId, Pings(intro, [(title, users)]));
         await audit.BasicAsync(guildId, leadId, "ping", eventId: ev.Id, details: $"{title}: {users.Count}");
         return Result<int>.Success(users.Count);
+    }
+
+    /// <summary>A Lead reminds one person right away. Unlike group pings, there's no waiting time between these.</summary>
+    public async Task<Result<bool>> NudgeAsync(ulong guildId, int eventId, ulong leadId, ulong userId, bool dm)
+    {
+        var ev = await db.Events
+            .Include(e => e.Signups).ThenInclude(s => s.Member)
+            .FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
+        if (ev is null) return Result<bool>.Fail("Event not found.");
+        if (ev.Status == EventStatus.Cancelled) return Result<bool>.Fail("That event is cancelled.");
+        if (!notifier.IsInServer(guildId, userId) || !await db.Members.AnyAsync(m => m.GuildId == guildId && m.DiscordUserId == userId && m.IsRegistered))
+            return Result<bool>.Fail($"<@{userId}> isn't registered here.");
+
+        var answered = ev.Signups.Any(s => s.Member.DiscordUserId == userId);
+        var text = Headline(ev) + (answered ? ev.VoiceChannelId is { } voice ? $"\nMeet in <#{voice}>." : "" : "\nPlease click Yes or No on the event.");
+        if (dm) await DirectAsync(ev, $"person-{userId}", ev.ChannelId, [(userId, text)]);
+        else await ReplaceAsync(ev, $"person-{userId}", ev.ChannelId, [new Ping($"<@{userId}> {text}", [userId], [])]);
+        await audit.BasicAsync(guildId, leadId, "ping-person", userId, ev.Id, dm ? "dm" : "channel");
+        return Result<bool>.Success(true);
     }
 
     /// <summary>Tells one person something about an event privately, or in its channel if their DMs are closed.</summary>
@@ -137,7 +158,7 @@ public sealed class ReminderService(
         var where = ev.VoiceChannelId is { } voiceChannel ? $"\nMeet in <#{voiceChannel}>." : "";
         await DirectAsync(ev, "direct", ev.ChannelId, direct.Select(u => (u, Headline(ev) + where)));
 
-        var waiting = Yes(ev).Count(s => !IsPlaced(s));
+        var waiting = Plan(ev).Suggested.Count;
         if (due.Any(r => r.Audience == Audience.Going) && ev.SettledAtUtc is null && Yes(ev).Count > 0)
             await DirectAsync(ev, "lead", LeadChannel(ev, settings),
                 [(ev.LeadUserId, $"{Headline(ev)}\nParties aren't settled yet ({waiting} without a party). Finish them and use `/party settle`.")]);
@@ -167,7 +188,7 @@ public sealed class ReminderService(
     {
         if (ReminderSettingsService.InEffect(ev, settings).Preset == ReminderPreset.None) return;
 
-        var waiting = Yes(ev).Where(s => !IsPlaced(s) && (ev.SettledAtUtc is null || s.SignedAtUtc > ev.SettledAtUtc)).ToList();
+        var waiting = Plan(ev).Suggested.Keys.Where(s => (ev.SettledAtUtc is null || s.SignedAtUtc > ev.SettledAtUtc)).ToList();
         if (waiting.Count == 0 || ev.PartiesChangedAtUtc > ev.LeadPingedAtUtc) ev.LeadPings = 0;
         if (waiting.Count == 0 || ev.LeadPings >= Opt.EventLeadPings + Opt.LeadRolePings)
         {
@@ -203,6 +224,53 @@ public sealed class ReminderService(
             new ComponentBuilder().WithButton("Take over", $"{TakeOverButton}:{ev.Id}", ButtonStyle.Primary).Build());
     }
 
+    /// <summary>Tells the event's Lead once which places nobody who signed up fits.</summary>
+    private async Task TellMissingAsync(SanctuaryEvent ev, GuildSettings? settings)
+    {
+        if (Opt.MissingSlotsHours <= 0 || ev.SettledAtUtc is not null) return;
+        if (ReminderSettingsService.InEffect(ev, settings).Preset == ReminderPreset.None) return;
+
+        var at = ev.StartsAtUtc.AddHours(-Opt.MissingSlotsHours);
+        if (at > Now || at.AddMinutes(Opt.GraceMinutes) < Now || at < ev.CreatedAtUtc.AddMinutes(Opt.MinEventAgeMinutes)) return;
+        if (await db.SentReminders.AnyAsync(s => s.EventId == ev.Id && s.Rule == MissingRule && s.DueAtUtc == at)) return;
+        db.SentReminders.Add(new SentReminder { EventId = ev.Id, Rule = MissingRule, DueAtUtc = at });
+        await db.SaveChangesAsync();
+
+        var missing = Plan(ev).Missing;
+        if (missing.Count == 0) return;
+        var places = missing.GroupBy(x => x.Party).Select(g => $"{Layout[g.Key].Name}: {string.Join(", ", g.Select(x => Layout[x.Party].Slots[x.Slot]))}");
+        await DirectAsync(ev, "missing", LeadChannel(ev, settings),
+            [(ev.LeadUserId, $"{Headline(ev)}\nNobody who signed up fits these places:\n{string.Join("\n", places)}")]);
+    }
+
+    /// <summary>Reminders a Lead set up for single people. Ones that wait for an answer stop once there is one, the others skip people who said No.</summary>
+    private async Task RemindPeopleAsync(SanctuaryEvent ev, GuildSettings? settings)
+    {
+        var all = await db.PersonalReminders.Where(r => r.GuildId == ev.GuildId && (r.EventId == ev.Id || r.EventId == null)).ToListAsync();
+        foreach (var r in all)
+        {
+            var rule = new ReminderRule(Audience.Yes, TimeSpan.FromMinutes(r.BeforeMinutes), r.EveryMinutes is { } e ? TimeSpan.FromMinutes(e) : null, r.Dm, false);
+            if (rule.DueAt(ev.StartsAtUtc, Now, TimeSpan.FromMinutes(Opt.GraceMinutes)) is not { } at) continue;
+            if (at < ev.CreatedAtUtc.AddMinutes(r.Dm ? 0 : Opt.MinEventAgeMinutes)) continue;
+            var key = $"person {r.Id}";
+            if (await db.SentReminders.AnyAsync(s => s.EventId == ev.Id && s.Rule == key && s.DueAtUtc == at)) continue;
+
+            var answer = ev.Signups.FirstOrDefault(s => s.Member.DiscordUserId == r.UserId);
+            var member = await db.Members.FirstOrDefaultAsync(m => m.GuildId == ev.GuildId && m.DiscordUserId == r.UserId);
+            var wanted = member is { IsRegistered: true } && notifier.IsInServer(ev.GuildId, r.UserId)
+                && (r.UntilAnswered ? answer is null && ev.Status == EventStatus.Open : answer?.Status != SignupStatus.Declined);
+            db.SentReminders.Add(new SentReminder { EventId = ev.Id, Rule = key, DueAtUtc = at });
+            await db.SaveChangesAsync();
+            if (!wanted) continue;
+
+            var text = Headline(ev) + (r.UntilAnswered ? "\nPlease click Yes or No on the event." : ev.VoiceChannelId is { } voice ? $"\nMeet in <#{voice}>." : "");
+            if (r.Dm) await DirectAsync(ev, $"person-{r.UserId}", ev.ChannelId, [(r.UserId, text)]);
+            else await ReplaceAsync(ev, $"person-{r.UserId}", ev.ChannelId, [new Ping($"<@{r.UserId}> {text}", [r.UserId], [])]);
+        }
+    }
+
+    private RosterPlan Plan(SanctuaryEvent ev) => Roster.Plan(sanctuary.Value, ev);
+
     private Task<SanctuaryEvent> Load(int id) =>
         db.Events
             .Include(e => e.Signups).ThenInclude(s => s.Member)
@@ -218,16 +286,27 @@ public sealed class ReminderService(
 
     private async Task<List<ulong>> AudienceAsync(SanctuaryEvent ev, Audience audience) => Present(ev, audience switch
     {
-        Audience.NoReaction => ev.Status == EventStatus.Open ? await NoReactionAsync(ev) : [],
+        Audience.NoReaction => ev.Status == EventStatus.Open ? await NeededAsync(ev) : [],
         Audience.Going when ev.SettledAtUtc is not null => Yes(ev).Where(IsPlaced).Select(UserId).ToList(),
-        _ => Yes(ev).Select(UserId).ToList()
+        _ => Yes(ev).Except(Plan(ev).Waitlist).Select(UserId).ToList()
     });
 
-    private async Task<List<ulong>> NoReactionAsync(SanctuaryEvent ev)
+    /// <summary>People who haven't answered and have a character that fits a place nobody who signed up fits.</summary>
+    private async Task<List<ulong>> NeededAsync(SanctuaryEvent ev)
+    {
+        var missing = Plan(ev).Missing.Select(x => Layout[x.Party].Slots[x.Slot]).Distinct().ToList();
+        return (await UnansweredAsync(ev))
+            .Where(m => m.RegisteredByUserId is null && MemberService.Active(m).Any(c => missing.Any(slot => Roster.Fits(sanctuary.Value, slot, c.Class))))
+            .Select(m => m.DiscordUserId).ToList();
+    }
+
+    private async Task<List<ulong>> NoReactionAsync(SanctuaryEvent ev) => (await UnansweredAsync(ev)).Select(m => m.DiscordUserId).ToList();
+
+    private async Task<List<Member>> UnansweredAsync(SanctuaryEvent ev)
     {
         var answered = ev.Signups.Select(s => s.MemberId).ToHashSet();
-        var registered = await db.Members.Where(m => m.GuildId == ev.GuildId && m.IsRegistered).ToListAsync();
-        return registered.Where(m => !answered.Contains(m.Id)).Select(m => m.DiscordUserId).ToList();
+        var registered = await db.Members.Include(m => m.Characters).Where(m => m.GuildId == ev.GuildId && m.IsRegistered).ToListAsync();
+        return registered.Where(m => !answered.Contains(m.Id)).ToList();
     }
 
     private List<ulong> Present(SanctuaryEvent ev, List<ulong> users) => users.Where(u => notifier.IsInServer(ev.GuildId, u)).ToList();

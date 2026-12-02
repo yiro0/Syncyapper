@@ -14,7 +14,7 @@ public sealed class FakeNotifier : INotifier
     public HashSet<ulong> LeftServer { get; } = [];
     public bool PostingFails { get; set; }
     public EditResult Edit { get; set; } = EditResult.Done;
-    public List<(ulong Message, string Description)> Edits { get; } = [];
+    public List<(ulong Message, PostStyle Style, string Description)> Edits { get; } = [];
     private ulong _next = 1000;
 
     public Task<bool> DmAsync(ulong userId, string text)
@@ -31,11 +31,28 @@ public sealed class FakeNotifier : INotifier
         return Task.FromResult<IReadOnlyList<ulong>>(pings.Select(_ => _next++).ToList());
     }
 
-    public Task<EditResult> EditPostAsync(ulong channelId, ulong messageId, Embed embed, MessageComponent components)
+    /// <summary>Discord refuses V2 content.</summary>
+    public bool NoV2 { get; set; }
+    public List<(ulong Channel, ulong Message, PostStyle Style, string Text)> Sent { get; } = [];
+
+    public Task<(EditResult Result, ulong MessageId)> SendPostAsync(ulong channelId, PostContent content)
     {
-        if (Edit == EditResult.Done) Edits.Add((messageId, embed.Description));
-        return Task.FromResult(Edit);
+        var result = NoV2 && content.IsV2 ? EditResult.Invalid : Edit;
+        if (result != EditResult.Done) return Task.FromResult((result, 0ul));
+        Sent.Add((channelId, _next, content.IsV2 ? PostStyle.V2 : PostStyle.V1, TextOf(content)));
+        return Task.FromResult((result, _next++));
     }
+
+    public Task<EditResult> EditPostAsync(ulong channelId, ulong messageId, PostContent content)
+    {
+        var result = NoV2 && content.IsV2 ? EditResult.Invalid : Edit;
+        if (result == EditResult.Done) Edits.Add((messageId, content.IsV2 ? PostStyle.V2 : PostStyle.V1, TextOf(content)));
+        return Task.FromResult(result);
+    }
+
+    public static string TextOf(PostContent content) => content.Embed is { } e
+        ? $"{e.Title}\n{e.Description}\n" + string.Join("\n", e.Fields.Select(f => $"{f.Name}\n{f.Value}"))
+        : string.Join("\n", content.Components.Components.OfType<ContainerComponent>().SelectMany(c => c.Components).OfType<TextDisplayComponent>().Select(d => d.Content));
 
     public Task DeleteAsync(ulong channelId, ulong messageId)
     {
@@ -78,7 +95,7 @@ public sealed class ReminderTests : IDisposable
     {
         var unix = _t.Clock.Now.AddDays(daysAhead).ToUnixTimeSeconds();
         var ev = (await _t.EventsSvc().CreateAsync(TestDb.Guild, Lead, "Ludra", $"<t:{unix}>", null, Channel, VoiceChannel)).Value!;
-        await _t.EventsSvc().SetMessageAsync(ev, 55);
+        await _t.EventsSvc().SetPostAsync(ev.Id, ev.ChannelId, 55, PostStyle.V1);
         return ev.Id;
     }
 
@@ -301,7 +318,7 @@ public sealed class ReminderTests : IDisposable
     {
         await Setup();
         var ev = (await _t.EventsSvc().GetAsync(TestDb.Guild, _id))!;
-        await _t.EventsSvc().SetMessageAsync(ev, 0);
+        await _t.EventsSvc().SetPostAsync(ev.Id, ev.ChannelId, 0, PostStyle.V1);
 
         await RunAt(Days(1));
 

@@ -25,7 +25,7 @@ public sealed class CommandTests : IAsyncLifetime
             .AddSingleton(TimeProvider.System)
             .AddDbContext<BotDbContext>(o => o.UseSqlite("Data Source=:memory:"))
             .AddScoped<AuditLog>().AddScoped<GuildSettingsService>().AddScoped<MemberService>()
-            .AddScoped<EventService>().AddScoped<EventBoard>().AddSingleton<StalePosts>().AddScoped<PartyService>()
+            .AddScoped<EventService>().AddScoped<EventBoard>().AddScoped<ManagePanel>().AddScoped<ReminderPanel>().AddSingleton<StalePosts>().AddSingleton<MemberList>().AddScoped<EventPosts>().AddScoped<EventBackupService>().AddSingleton<BackupFiles>().AddHttpClient().AddScoped<PartyService>()
             .AddScoped<ReminderService>().AddScoped<ReminderSettingsService>().AddSingleton<INotifier, FakeNotifier>()
             .AddSingleton<GameServers>().AddSingleton<ClassIcons>()
             .Configure<List<HelpLine>>(o => o.AddRange(Help))
@@ -47,6 +47,13 @@ public sealed class CommandTests : IAsyncLifetime
             .Select(FullName);
 
         Assert.Equal(real.Order(), Help.Select(l => l.Command).Order());
+    }
+
+    [Fact]
+    public void Every_command_and_click_is_acknowledged_first()
+    {
+        var modules = typeof(BotDbContext).Assembly.GetTypes().Where(t => !t.IsAbstract && typeof(IInteractionModuleBase).IsAssignableFrom(t));
+        Assert.All(modules, m => Assert.True(typeof(BotModule).IsAssignableFrom(m), m.Name));
     }
 
     [Fact]

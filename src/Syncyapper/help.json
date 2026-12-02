@@ -49,6 +49,18 @@
       "En": "Checks if the bot is alive."
     },
     {
+      "Command": "/lead register",
+      "For": "Lead",
+      "Pl": "Rejestruje postać innej osoby (i od razu zapisuje ją na event).",
+      "En": "Registers someone else's character (and can sign them up at once)."
+    },
+    {
+      "Command": "/members view",
+      "For": "Lead",
+      "Pl": "Pokazuje wszystkich zarejestrowanych i ich postacie.",
+      "En": "Lists everyone registered and their characters."
+    },
+    {
       "Command": "/event create",
       "For": "Lead",
       "Pl": "Tworzy event i publikuje zapisy.",
@@ -97,6 +109,24 @@
       "En": "Cancels an event."
     },
     {
+      "Command": "/event repost",
+      "For": "Lead",
+      "Pl": "Wysyła post eventu od nowa (odpowiedzi i party zostają).",
+      "En": "Sends an event's post again (answers and parties stay)."
+    },
+    {
+      "Command": "/event backup",
+      "For": "Lead",
+      "Pl": "Zapisuje event do pliku tekstowego.",
+      "En": "Saves an event to a text file."
+    },
+    {
+      "Command": "/event restore",
+      "For": "Lead",
+      "Pl": "Odtwarza event z pliku tekstowego.",
+      "En": "Rebuilds an event from a text file."
+    },
+    {
       "Command": "/event ping",
       "For": "Lead",
       "Pl": "Pinguje wybraną grupę osób.",
@@ -141,8 +171,8 @@
     {
       "Command": "/reminders",
       "For": "Lead",
-      "Pl": "Pokazuje lub zmienia automatyczne przypomnienia.",
-      "En": "Shows or changes automatic reminders."
+      "Pl": "Przypomnienia w menu: preset, dodanie dla grupy lub jednej osoby, usunięcie.",
+      "En": "Reminders with menus: preset, add for a group or one person, remove."
     },
     {
       "Command": "/setup",

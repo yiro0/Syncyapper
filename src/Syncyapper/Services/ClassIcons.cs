@@ -41,7 +41,7 @@ public sealed class ClassIcons(IOptionsMonitor<SanctuaryOptions> sanctuary, ILog
         foreach (var (characterClass, file) in opt.ClassIcons)
         {
             var name = EmojiName(characterClass);
-            var path = Path.Combine(opt.ClassIconFolder, file);
+            var path = Path.Combine(AppContext.BaseDirectory, opt.ClassIconFolder, file);
             try
             {
                 if (uploaded.TryGetValue(name, out var icon)) icons[characterClass] = icon;
