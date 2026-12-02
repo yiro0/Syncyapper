@@ -230,8 +230,12 @@ public sealed class ManagePanelTests : IDisposable
 
         Assert.False((await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, user, characters[1].Id)).Ok);
         Assert.False((await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, user, 9999)).Ok);
+        await _t.Members().RegisterAsync(TestDb.Guild, other, new ProfileInput($"F{other}", "Ranger", null, null));
+        var spare = (await _t.Members().CharactersAsync(TestDb.Guild, other))[1].Id;
         await _t.EventsSvc().RemoveAsync(TestDb.Guild, _id, Lead, other);
-        Assert.False((await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, other, characters[0].Id)).Ok);
+        Assert.False((await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, other, spare)).Ok);
+        await _t.EventsSvc().CancelAsync(TestDb.Guild, _id, Lead);
+        Assert.False((await _t.EventsSvc().SetCharacterAsync(TestDb.Guild, _id, Lead, user, characters[0].Id)).Ok);
     }
 
     [Fact]
