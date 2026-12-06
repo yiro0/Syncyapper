@@ -46,8 +46,8 @@ public sealed class MemberService(
         var joining = existing is not { IsRegistered: true };
         var self = actorId == userId;
         if (existing is { IsRegistered: false } && !evenIfUnregistered)
-            return Result<Character>.Fail("⚠️ They used `/unregister`, so they chose not to be signed up or pinged. "
-                + "If they asked you to add them back, use `even_if_unregistered: True`.");
+            return Result<Character>.Fail("⚠️ They're unregistered (`/unregister` or `/lead unregister`), so they aren't signed up or pinged. "
+                + "If they should come back, use `even_if_unregistered: True`.");
         var tag = servers.Find(input.Server)?.Tag;
 
         var known = member.Characters
@@ -183,12 +183,18 @@ public sealed class MemberService(
 
     private static bool SameName(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Opt out: withdraws from all open events, no sign ups or pings until /register again.</summary>
-    public async Task<Result<int>> UnregisterAsync(ulong guildId, ulong userId)
+    /// <summary>Opt out: withdraws from all open events, no sign ups or pings until /register again. Returns the events they left.</summary>
+    public Task<Result<IReadOnlyList<int>>> UnregisterAsync(ulong guildId, ulong userId) => UnregisterAsync(guildId, userId, userId);
+
+    /// <summary>The same as /unregister, done by a Lead for someone else.</summary>
+    public Task<Result<IReadOnlyList<int>>> UnregisterForAsync(ulong guildId, ulong leadId, ulong userId) => UnregisterAsync(guildId, leadId, userId);
+
+    private async Task<Result<IReadOnlyList<int>>> UnregisterAsync(ulong guildId, ulong actorId, ulong userId)
     {
+        var self = actorId == userId;
         var member = await FindAsync(guildId, userId);
         if (member is not { IsRegistered: true })
-            return Result<int>.Fail("You're not registered.");
+            return Result<IReadOnlyList<int>>.Fail(self ? "You're not registered." : "They're not registered.");
 
         var openSignups = await db.Signups
             .Where(s => s.MemberId == member.Id && s.Event.Status == EventStatus.Open)
@@ -199,8 +205,8 @@ public sealed class MemberService(
         member.UpdatedAtUtc = DateTime.UtcNow;
         await db.SaveChangesAsync();
 
-        await audit.BasicAsync(guildId, userId, "unregister", details: $"left {openSignups.Count} open event(s)");
-        return Result<int>.Success(openSignups.Count);
+        await audit.BasicAsync(guildId, actorId, "unregister", self ? null : userId, details: $"left {openSignups.Count} open event(s)");
+        return Result<IReadOnlyList<int>>.Success(openSignups.Select(s => s.EventId).Distinct().ToList());
     }
 
     /// <summary>Returns the configured class name with canonical casing, or null if unknown.</summary>

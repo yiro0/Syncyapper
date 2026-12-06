@@ -66,6 +66,25 @@ public sealed class LeadModule(MemberService members, EventService events, Event
         else if (tell && !await notifier.DmAsync(user.Id, message)) text += "\nI couldn't message them, their DMs are closed. Please let them know.";
         await FollowupAsync(text, ephemeral: true, allowedMentions: AllowedMentions.None);
     }
+
+    [SlashCommand("unregister", "Unregister someone, the same as their own /unregister")]
+    public async Task Unregister(
+        [Summary("member", "Who to unregister")] IUser user,
+        [Summary("tell", "Send them a message (default: yes)")] bool tell = true)
+    {
+        var result = await members.UnregisterForAsync(GuildId, Context.User.Id, user.Id);
+        if (!result.Ok)
+        {
+            await FollowupAsync(result.Error, ephemeral: true);
+            return;
+        }
+        var updated = await posts.RefreshAllAsync(result.Value!);
+        var text = $"{user.Mention} is unregistered and was removed from {result.Value!.Count} open event(s).{Outdated(updated)}";
+        var message = $"{Context.User.Mention} unregistered you on **{Context.Guild.Name}**: you were taken off open events and won't be signed up or pinged. `/register` there brings you back.";
+        if (tell && user.Id != Context.User.Id && !await notifier.DmAsync(user.Id, message))
+            text += "\nI couldn't message them, their DMs are closed.";
+        await FollowupAsync(text, ephemeral: true, allowedMentions: AllowedMentions.None);
+    }
 }
 
 [RequireContext(ContextType.Guild)]

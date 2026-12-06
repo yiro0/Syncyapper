@@ -8,7 +8,7 @@ namespace Syncyapper.Modules;
 
 [RequireContext(ContextType.Guild)]
 [RequireMember]
-public sealed class RegistrationModule(MemberService members, ClassIcons icons) : BotModule
+public sealed class RegistrationModule(MemberService members, ClassIcons icons, EventPosts posts) : BotModule
 {
     [SlashCommand("register", "Register a character with the bot (use again to add another one)")]
     public async Task Register(
@@ -42,8 +42,9 @@ public sealed class RegistrationModule(MemberService members, ClassIcons icons) 
     public async Task Unregister()
     {
         var result = await members.UnregisterAsync(GuildId, Context.User.Id);
+        if (result.Ok) await posts.RefreshAllAsync(result.Value!);
         await FollowupAsync(result.Ok
-                ? $"You're unregistered and were removed from {result.Value} open event(s). Use `/register` to come back."
+                ? $"You're unregistered and were removed from {result.Value!.Count} open event(s). Use `/register` to come back."
                 : result.Error,
             ephemeral: true);
     }

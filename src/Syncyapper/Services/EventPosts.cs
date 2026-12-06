@@ -23,6 +23,15 @@ public sealed class EventPosts(
     }
 
     /// <summary>Brings the post up to date. False = it still shows old data (retried later if that can help).</summary>
+    /// <summary>Updates the posts of several events. False if any of them couldn't be updated.</summary>
+    public async Task<bool> RefreshAllAsync(IEnumerable<int> eventIds)
+    {
+        var all = true;
+        foreach (var id in eventIds)
+            if (await events.GetFreshAsync(id) is { } ev) all &= await RefreshAsync(ev);
+        return all;
+    }
+
     public async Task<bool> RefreshAsync(SanctuaryEvent ev)
     {
         using var _ = await stale.LockAsync(ev.Id);

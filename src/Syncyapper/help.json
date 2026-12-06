@@ -55,6 +55,12 @@
       "En": "Registers someone else's character (and can sign them up at once)."
     },
     {
+      "Command": "/lead unregister",
+      "For": "Lead",
+      "Pl": "Wyrejestrowuje kogoś, tak jak jego własne /unregister.",
+      "En": "Unregisters someone, the same as their own /unregister."
+    },
+    {
       "Command": "/members view",
       "For": "Lead",
       "Pl": "Pokazuje wszystkich zarejestrowanych i ich postacie.",

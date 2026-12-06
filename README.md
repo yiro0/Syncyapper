@@ -51,6 +51,7 @@ Lead:
 - `/event add event user [character] [even_if_no] [tell]` – sign someone up, also after sign-ups close
 - `/event remove event user [tell]` – take someone off; they count as No and aren't reminded
 - `/lead register user character server class [event]` – register someone else, and sign them up
+- `/lead unregister member [tell]` – the same as that person's own `/unregister`: they leave open events and get no sign ups or pings until they `/register` again
 - `/members view [class]` – everyone registered
 - `/event repost event [channel] [style]` – sends the post again with everything in it, deletes the old one
 - `/event backup event`, `/event restore file [replace] [channel]` – an event as a text file, and back. A copy of every event is also kept in `storage/backups`
