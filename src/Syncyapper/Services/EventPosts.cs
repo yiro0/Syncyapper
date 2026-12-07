@@ -22,7 +22,6 @@ public sealed class EventPosts(
         return await SendAsync(ev, options.Value.Style);
     }
 
-    /// <summary>Brings the post up to date. False = it still shows old data (retried later if that can help).</summary>
     /// <summary>Updates the posts of several events. False if any of them couldn't be updated.</summary>
     public async Task<bool> RefreshAllAsync(IEnumerable<int> eventIds)
     {
@@ -32,6 +31,10 @@ public sealed class EventPosts(
         return all;
     }
 
+    /// <summary>Updates the posts of upcoming events this character is on, after its name, class, CP or GS changed.</summary>
+    public async Task<bool> RefreshCharacterAsync(int characterId) => await RefreshAllAsync(await events.UpcomingWithAsync(characterId));
+
+    /// <summary>Brings the post up to date. False = it still shows old data (retried later if that can help).</summary>
     public async Task<bool> RefreshAsync(SanctuaryEvent ev)
     {
         using var _ = await stale.LockAsync(ev.Id);

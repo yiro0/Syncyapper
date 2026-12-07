@@ -640,14 +640,24 @@ public sealed class ReminderTests : IDisposable
     }
 
     [Fact]
-    public async Task Manual_pings_have_a_cooldown_and_replace_each_other()
+    public async Task Leads_can_ping_any_time_but_a_double_click_does_not_ping_the_same_group_twice()
     {
         await Setup();
-        Assert.True((await _t.Reminders(_n).PingAsync(TestDb.Guild, _id, Lead, PingWho.NoReaction, null)).Ok);
-        Assert.False((await _t.Reminders(_n).PingAsync(TestDb.Guild, _id, Lead, PingWho.NoReaction, null)).Ok);
-        Wait(6);
-        Assert.True((await _t.Reminders(_n).PingAsync(TestDb.Guild, _id, Lead, PingWho.NoReaction, null)).Ok);
-        Assert.Equal([1000ul], _n.Deleted);
+        await Yes(Alice);
+        Task<Result<int>> Ping(PingWho who) => _t.Reminders(_n).PingAsync(TestDb.Guild, _id, Lead, who, null);
+
+        Assert.True((await Ping(PingWho.NoReaction)).Ok);
+        Wait(29 / 60.0);
+        var twice = await Ping(PingWho.NoReaction);
+        Assert.False(twice.Ok);
+        Assert.Contains("just pinged", twice.Error);
+        Assert.True((await Ping(PingWho.Yes)).Ok);
+        Assert.True((await Ping(PingWho.NoReaction)).Ok);
+        Wait(0.5);
+        Assert.True((await Ping(PingWho.NoReaction)).Ok);
+
+        Assert.Equal(4, _n.Posts.Count);
+        Assert.Equal([1000ul, 1002ul], _n.Deleted);
     }
 
     [Fact]

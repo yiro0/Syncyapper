@@ -278,6 +278,9 @@ namespace Syncyapper.Data.Migrations
                     b.Property<DateTime?>("ManualPingAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ManualPingGroup")
+                        .HasColumnType("TEXT");
+
                     b.Property<ulong>("MessageId")
                         .HasColumnType("INTEGER");
 

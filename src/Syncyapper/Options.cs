@@ -127,7 +127,11 @@ public sealed class ReminderOptions
     /// <summary>Most reminders one person can have.</summary>
     public int MaxPersonal { get; set; } = 10;
 
-    public int ManualPingCooldownMinutes { get; set; } = 5;
+    /// <summary>Leads can ping any time, but the same group of an event only once in this many seconds.</summary>
+    public int ManualPingRepeatSeconds { get; set; } = 30;
+
+    /// <summary>How long people picked in the /reminders menu are remembered for the next steps.</summary>
+    public int PickedPeopleMinutes { get; set; } = 60;
     public int ManualPingMaxLength { get; set; } = 300;
 }
 

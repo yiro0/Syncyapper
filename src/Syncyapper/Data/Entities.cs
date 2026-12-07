@@ -102,6 +102,9 @@ public sealed class SanctuaryEvent
     public DateTime? LeadPingedAtUtc { get; set; }
     public DateTime? ManualPingAtUtc { get; set; }
 
+    /// <summary>Which group the last manual ping went to, so the same one isn't pinged twice by a double click.</summary>
+    public string? ManualPingGroup { get; set; }
+
     /// <summary>Null = the server's setting.</summary>
     public ReminderPreset? Reminders { get; set; }
     public string? CustomReminders { get; set; }

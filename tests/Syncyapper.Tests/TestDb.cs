@@ -65,6 +65,8 @@ public sealed class TestDb : IDisposable
 
     public ReminderPanel ReminderMenus() => new(Snap(Reminder));
 
+    public PeoplePicks Picks() => new(Clock, new StaticMonitor<ReminderOptions>(Reminder));
+
     public PostOptions PostOpt { get; } = new();
     public BackupFiles Files => new(Monitor(PostOpt), Clock, NullLogger<BackupFiles>.Instance);
 

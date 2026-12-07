@@ -35,7 +35,8 @@ public sealed class RegistrationModule(MemberService members, ClassIcons icons, 
             await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
-        await FollowupAsync($"**{result.Value!.FullName}** is registered!", embed: MemberEmbeds.Profile(result.Value.Member, Context.User, icons), ephemeral: true);
+        await posts.RefreshCharacterAsync(result.Value!.Id);
+        await FollowupAsync($"**{result.Value.FullName}** is registered!", embed: MemberEmbeds.Profile(result.Value.Member, Context.User, icons), ephemeral: true);
     }
 
     [SlashCommand("unregister", "Stop using the bot: leaves open events, no more sign ups or pings")]
@@ -53,7 +54,7 @@ public sealed class RegistrationModule(MemberService members, ClassIcons icons, 
 [RequireContext(ContextType.Guild)]
 [RequireMember]
 [Group("member", "Your character profile")]
-public sealed class MemberModule(MemberService members, ClassIcons icons, IServiceProvider services) : BotModule
+public sealed class MemberModule(MemberService members, ClassIcons icons, EventPosts posts, IServiceProvider services) : BotModule
 {
     [SlashCommand("update", "Update a character (only fill what changed)")]
     public async Task Update(
@@ -95,6 +96,7 @@ public sealed class MemberModule(MemberService members, ClassIcons icons, IServi
             await FollowupAsync(result.Error, ephemeral: true);
             return;
         }
+        if (!onlySwitches || hideStats) await posts.RefreshCharacterAsync(result.Value!.Id);
         await FollowupAsync("Profile updated.", embed: MemberEmbeds.Profile(result.Value!.Member, Context.User, icons), ephemeral: true);
     }
 

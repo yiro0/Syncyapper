@@ -52,7 +52,8 @@ public sealed class ReminderPanel(IOptionsSnapshot<ReminderOptions> options)
         card.WithActionRow(new ActionRowBuilder().WithSelectMenu(group));
 
         card.WithActionRow(new ActionRowBuilder().WithSelectMenu(new SelectMenuBuilder()
-            .WithType(ComponentType.UserSelect).WithCustomId($"{Person}:{id}").WithPlaceholder("Add a reminder for one person…")));
+            .WithType(ComponentType.UserSelect).WithCustomId($"{Person}:{id}").WithMaxValues(MenuMax)
+            .WithPlaceholder(ev is null ? "Add a reminder for people…" : "Ping or remind people…")));
 
         if (rules.Count + people.Count > 0)
         {
@@ -86,31 +87,39 @@ public sealed class ReminderPanel(IOptionsSnapshot<ReminderOptions> options)
         return Step($"Reminder for **{Who(who)}** {when} before: where?", menu, eventId);
     }
 
-    /// <summary>One person, step 2: once, or until they answer.</summary>
-    public MessageComponent PersonType(int eventId, ulong userId)
+    /// <summary>
+    /// Picked people, step 2: now, once, or until they answer. "who" is what goes into the menu ids (see <see cref="PeoplePicks"/>),
+    /// "users" are the people it stands for.
+    /// </summary>
+    public MessageComponent PersonType(int eventId, string who, IReadOnlyList<ulong> users)
     {
-        var menu = new SelectMenuBuilder().WithCustomId($"{PersonKind}:{eventId}:{userId}").WithPlaceholder("What kind?");
+        var menu = new SelectMenuBuilder().WithCustomId($"{PersonKind}:{eventId}:{who}").WithPlaceholder("What kind?");
         if (eventId != 0) menu.AddOption("Now", Now, "A ping right away");
         menu.AddOption("Once", Once, "Sent once, unless they said No")
             .AddOption("Until they answer", UntilAnswered, "Stops as soon as they click Yes or No");
-        return Step($"Reminder for <@{userId}>: what kind?", menu, eventId);
+        return Step($"Reminder for {People(users)}: what kind?", menu, eventId);
     }
 
-    /// <summary>One person, step 3: how long before the start.</summary>
-    public MessageComponent PersonTime(int eventId, ulong userId, string kind) =>
-        Step($"Reminder for <@{userId}>: how long before the start?", Times($"{PersonWhen}:{eventId}:{userId}:{kind}", Opt.MenuTimes), eventId);
+    /// <summary>Picked people, step 3: how long before the start.</summary>
+    public MessageComponent PersonTime(int eventId, string who, IReadOnlyList<ulong> users, string kind) =>
+        Step($"Reminder for {People(users)}: how long before the start?", Times($"{PersonWhen}:{eventId}:{who}:{kind}", Opt.MenuTimes), eventId);
 
-    /// <summary>One person, step 4: where, and for reminders that wait for an answer, whether it repeats.</summary>
-    public MessageComponent PersonPlace(int eventId, ulong userId, string kind, string when)
+    /// <summary>Picked people, step 4: where, and for reminders that wait for an answer, whether it repeats.</summary>
+    public MessageComponent PersonPlace(int eventId, string who, IReadOnlyList<ulong> users, string kind, string when)
     {
-        var menu = new SelectMenuBuilder().WithCustomId($"{PersonWhere}:{eventId}:{userId}:{kind}:{when}").WithPlaceholder("Where?")
-            .AddOption("DM", "dm", "A private message")
-            .AddOption("Channel", "channel", "A ping in the event's channel");
+        var several = users.Count > 1;
+        var menu = new SelectMenuBuilder().WithCustomId($"{PersonWhere}:{eventId}:{who}:{kind}:{when}").WithPlaceholder("Where?")
+            .AddOption("DM", "dm", several ? "A private message to each of them" : "A private message")
+            .AddOption("Channel", "channel", several && kind == Now ? "One ping in the event's channel for all of them" : "A ping in the event's channel");
         if (kind == UntilAnswered)
             foreach (var repeat in Repeats)
                 menu.AddOption($"DM, repeating every {repeat}", $"dm {repeat}").AddOption($"Channel, repeating every {repeat}", $"channel {repeat}");
-        return Step($"Reminder for <@{userId}> {(when == Now ? "right now" : $"{when} before")}: where?", menu, eventId);
+        return Step($"Reminder for {People(users)} {(when == Now ? "right now" : $"{when} before")}: where?", menu, eventId);
     }
+
+    /// <summary>Mentions, with how many people when there are several.</summary>
+    public static string People(IReadOnlyList<ulong> users) =>
+        (users.Count == 1 ? "" : $"{users.Count} people: ") + string.Join(", ", users.Select(u => $"<@{u}>"));
 
     private static MessageComponent Step(string text, SelectMenuBuilder menu, int eventId) =>
         new ComponentBuilderV2().WithContainer(new ContainerBuilder()
