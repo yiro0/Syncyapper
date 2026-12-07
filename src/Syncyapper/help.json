@@ -177,8 +177,8 @@
     {
       "Command": "/reminders",
       "For": "Lead",
-      "Pl": "Przypomnienia w menu: preset, dodanie dla grupy lub jednej osoby, usunięcie.",
-      "En": "Reminders with menus: preset, add for a group or one person, remove."
+      "Pl": "Przypomnienia w menu: preset, dodanie dla grupy lub wybranych osób (też ping od razu), usunięcie.",
+      "En": "Reminders with menus: preset, add for a group or picked people (or ping them now), remove."
     },
     {
       "Command": "/setup",

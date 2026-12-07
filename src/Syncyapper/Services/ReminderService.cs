@@ -74,8 +74,9 @@ public sealed class ReminderService(
         if (message is not null && message.Length > Opt.ManualPingMaxLength)
             return Result<int>.Fail($"The message can be at most {Opt.ManualPingMaxLength} characters.");
 
-        var ready = ev.ManualPingAtUtc?.AddMinutes(Opt.ManualPingCooldownMinutes);
-        if (ready > Now) return Result<int>.Fail($"This event was pinged a moment ago. Try again {Relative(ready.Value)}.");
+        var ready = ev.ManualPingAtUtc?.AddSeconds(Opt.ManualPingRepeatSeconds);
+        if (ev.ManualPingGroup == who.ToString() && ready > Now)
+            return Result<int>.Fail($"That group was just pinged. Try again {Relative(ready.Value)}.");
 
         var (title, users) = who switch
         {
@@ -88,9 +89,10 @@ public sealed class ReminderService(
         if (users.Count == 0) return Result<int>.Fail("There's nobody to ping.");
 
         ev.ManualPingAtUtc = Now;
+        ev.ManualPingGroup = who.ToString();
         await db.SaveChangesAsync();
         var intro = Headline(ev) + (string.IsNullOrWhiteSpace(message) ? "" : $"\n{message.Trim()}");
-        await ReplaceAsync(ev, "manual", ev.ChannelId, Pings(intro, [(title, users)]));
+        await ReplaceAsync(ev, $"manual-{who}", ev.ChannelId, Pings(intro, [(title, users)]));
         await audit.BasicAsync(guildId, leadId, "ping", eventId: ev.Id, details: $"{title}: {users.Count}");
         return Result<int>.Success(users.Count);
     }
@@ -98,20 +100,42 @@ public sealed class ReminderService(
     /// <summary>A Lead reminds one person right away. Unlike group pings, there's no waiting time between these.</summary>
     public async Task<Result<bool>> NudgeAsync(ulong guildId, int eventId, ulong leadId, ulong userId, bool dm)
     {
+        var result = await NudgeAsync(guildId, eventId, leadId, [userId], dm);
+        return result.Ok ? Result<bool>.Success(true) : Result<bool>.Fail(result.Error!);
+    }
+
+    /// <summary>
+    /// A Lead reminds some people right away: each by DM, or all in one channel message.
+    /// People who aren't registered are skipped. Returns who was reminded.
+    /// </summary>
+    public async Task<Result<IReadOnlyList<ulong>>> NudgeAsync(ulong guildId, int eventId, ulong leadId, IReadOnlyList<ulong> userIds, bool dm)
+    {
         var ev = await db.Events
             .Include(e => e.Signups).ThenInclude(s => s.Member)
             .FirstOrDefaultAsync(e => e.GuildId == guildId && e.Id == eventId);
-        if (ev is null) return Result<bool>.Fail("Event not found.");
-        if (ev.Status == EventStatus.Cancelled) return Result<bool>.Fail("That event is cancelled.");
-        if (!notifier.IsInServer(guildId, userId) || !await db.Members.AnyAsync(m => m.GuildId == guildId && m.DiscordUserId == userId && m.IsRegistered))
-            return Result<bool>.Fail($"<@{userId}> isn't registered here.");
+        if (ev is null) return Result<IReadOnlyList<ulong>>.Fail("Event not found.");
+        if (ev.Status == EventStatus.Cancelled) return Result<IReadOnlyList<ulong>>.Fail("That event is cancelled.");
 
-        var answered = ev.Signups.Any(s => s.Member.DiscordUserId == userId);
-        var text = Headline(ev) + (answered ? ev.VoiceChannelId is { } voice ? $"\nMeet in <#{voice}>." : "" : "\nPlease click Yes or No on the event.");
-        if (dm) await DirectAsync(ev, $"person-{userId}", ev.ChannelId, [(userId, text)]);
-        else await ReplaceAsync(ev, $"person-{userId}", ev.ChannelId, [new Ping($"<@{userId}> {text}", [userId], [])]);
-        await audit.BasicAsync(guildId, leadId, "ping-person", userId, ev.Id, dm ? "dm" : "channel");
-        return Result<bool>.Success(true);
+        var users = new List<ulong>();
+        foreach (var userId in userIds.Distinct())
+            if (notifier.IsInServer(guildId, userId) && await db.Members.AnyAsync(m => m.GuildId == guildId && m.DiscordUserId == userId && m.IsRegistered))
+                users.Add(userId);
+        if (users.Count == 0)
+            return Result<IReadOnlyList<ulong>>.Fail(userIds.Count == 1 ? $"<@{userIds[0]}> isn't registered here." : "None of them are registered here.");
+
+        bool Answered(ulong userId) => ev.Signups.Any(s => s.Member.DiscordUserId == userId);
+        var meet = ev.VoiceChannelId is { } voice ? $"Meet in <#{voice}>" : "";
+        const string answer = "Please click Yes or No on the event";
+        string Text(ulong userId) => Headline(ev) + (Answered(userId) ? meet.Length == 0 ? "" : $"\n{meet}." : $"\n{answer}.");
+
+        var kind = users.Count == 1 ? $"person-{users[0]}" : $"people-{string.Join('-', users.Order())}";
+        if (dm) await DirectAsync(ev, kind, ev.ChannelId, users.Select(u => (u, Text(u))));
+        else if (users.Count == 1) await ReplaceAsync(ev, kind, ev.ChannelId, [new Ping($"<@{users[0]}> {Text(users[0])}", [users[0]], [])]);
+        else await ReplaceAsync(ev, kind, ev.ChannelId, Pings(Headline(ev),
+            [(meet, users.Where(Answered).ToList()), (answer, users.Where(u => !Answered(u)).ToList())]));
+        foreach (var userId in users)
+            await audit.BasicAsync(guildId, leadId, "ping-person", userId, ev.Id, dm ? "dm" : "channel");
+        return Result<IReadOnlyList<ulong>>.Success(users);
     }
 
     /// <summary>Tells one person something about an event privately, or in its channel if their DMs are closed.</summary>

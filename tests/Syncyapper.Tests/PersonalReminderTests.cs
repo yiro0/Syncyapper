@@ -261,8 +261,8 @@ public sealed class PersonalReminderTests : IDisposable
 
         var noAnswer = Menus(panel.GroupPlace(_id, "noreaction", "1d")).Single();
         var going = Menus(panel.GroupPlace(_id, "going", "10m")).Single();
-        var once = Menus(panel.PersonPlace(_id, Alice, ReminderPanel.Once, "2h")).Single();
-        var until = Menus(panel.PersonPlace(_id, Alice, ReminderPanel.UntilAnswered, "1d")).Single();
+        var once = Menus(panel.PersonPlace(_id, $"{Alice}", [Alice], ReminderPanel.Once, "2h")).Single();
+        var until = Menus(panel.PersonPlace(_id, $"{Alice}", [Alice], ReminderPanel.UntilAnswered, "1d")).Single();
         var times = Menus(panel.GroupTime(_id, "yes")).Single();
 
         Assert.DoesNotContain(noAnswer.Options, o => o.Value.StartsWith("dm"));
@@ -300,7 +300,7 @@ public sealed class PersonalReminderTests : IDisposable
         var steps = new List<MessageComponent>();
         foreach (var id in new[] { 0, _id })
         {
-            steps.Add(panel.PersonType(id, Alice));
+            steps.Add(panel.PersonType(id, $"{Alice}", [Alice]));
             foreach (var who in new[] { "yes", "noreaction", "going" })
             {
                 steps.Add(panel.GroupTime(id, who));
@@ -308,8 +308,8 @@ public sealed class PersonalReminderTests : IDisposable
             }
             foreach (var kind in new[] { ReminderPanel.Now, ReminderPanel.Once, ReminderPanel.UntilAnswered })
             {
-                steps.Add(panel.PersonTime(id, Alice, kind));
-                steps.Add(panel.PersonPlace(id, Alice, kind, "1d"));
+                steps.Add(panel.PersonTime(id, $"{Alice}", [Alice], kind));
+                steps.Add(panel.PersonPlace(id, $"{Alice}", [Alice], kind, "1d"));
             }
         }
 
@@ -325,7 +325,7 @@ public sealed class PersonalReminderTests : IDisposable
         await Setup();
         _t.Reminder.MenuRepeats = ["1d", "1d", "2d"];
 
-        var menu = Menus(_t.ReminderMenus().PersonPlace(_id, Alice, ReminderPanel.UntilAnswered, "1d")).Single();
+        var menu = Menus(_t.ReminderMenus().PersonPlace(_id, $"{Alice}", [Alice], ReminderPanel.UntilAnswered, "1d")).Single();
 
         Assert.Equal(["dm", "channel", "dm 1d", "channel 1d", "dm 2d", "channel 2d"], menu.Options.Select(o => o.Value));
     }
@@ -337,10 +337,10 @@ public sealed class PersonalReminderTests : IDisposable
         var panel = _t.ReminderMenus();
 
         Assert.Contains(Menus(panel.GroupTime(_id, "yes")).Single().Options, o => o.Value == ReminderPanel.Now);
-        Assert.Contains(Menus(panel.PersonType(_id, Alice)).Single().Options, o => o.Value == ReminderPanel.Now);
+        Assert.Contains(Menus(panel.PersonType(_id, $"{Alice}", [Alice])).Single().Options, o => o.Value == ReminderPanel.Now);
         Assert.DoesNotContain(Menus(panel.GroupTime(0, "yes")).Single().Options, o => o.Value == ReminderPanel.Now);
-        Assert.DoesNotContain(Menus(panel.PersonType(0, Alice)).Single().Options, o => o.Value == ReminderPanel.Now);
-        Assert.Equal(["dm", "channel"], Menus(panel.PersonPlace(_id, Alice, ReminderPanel.Now, ReminderPanel.Now)).Single().Options.Select(o => o.Value));
+        Assert.DoesNotContain(Menus(panel.PersonType(0, $"{Alice}", [Alice])).Single().Options, o => o.Value == ReminderPanel.Now);
+        Assert.Equal(["dm", "channel"], Menus(panel.PersonPlace(_id, $"{Alice}", [Alice], ReminderPanel.Now, ReminderPanel.Now)).Single().Options.Select(o => o.Value));
     }
 
     [Fact]
@@ -360,6 +360,58 @@ public sealed class PersonalReminderTests : IDisposable
         Assert.False((await pings.NudgeAsync(TestDb.Guild, _id, Lead, Stranger, dm: true)).Ok);
         await _t.EventsSvc().CancelAsync(TestDb.Guild, _id, Lead);
         Assert.False((await pings.NudgeAsync(TestDb.Guild, _id, Lead, Bob, dm: true)).Ok);
+    }
+
+    [Fact]
+    public async Task A_lead_can_ping_several_people_at_once_in_one_channel_message()
+    {
+        await Setup();
+        await _t.EventsSvc().RespondAsync(TestDb.Guild, _id, Alice, SignupStatus.SignedUp);
+
+        var r = await _t.Reminders(_n).NudgeAsync(TestDb.Guild, _id, Lead, [Alice, Bob, Stranger, Bob], dm: false);
+
+        Assert.True(r.Ok, r.Error);
+        Assert.Equal([Alice, Bob], r.Value);
+        var post = Assert.Single(_n.Posts).Ping;
+        Assert.Equal([Alice, Bob], post.Users);
+        Assert.Contains($"Yes or No on the event: <@{Bob}>", post.Text);
+        Assert.DoesNotContain($"Yes or No on the event: <@{Alice}>", post.Text);
+        Assert.Equal(2, _t.Db.AuditEntries.Count(a => a.Action == "ping-person"));
+    }
+
+    [Fact]
+    public async Task Several_people_get_their_own_dm_and_nobody_registered_means_nothing_is_sent()
+    {
+        await Setup();
+        await _t.EventsSvc().RespondAsync(TestDb.Guild, _id, Alice, SignupStatus.SignedUp);
+        var pings = _t.Reminders(_n);
+
+        Assert.True((await pings.NudgeAsync(TestDb.Guild, _id, Lead, [Alice, Bob], dm: true)).Ok);
+        var nobody = await pings.NudgeAsync(TestDb.Guild, _id, Lead, [Stranger, Lead], dm: true);
+
+        Assert.Equal([Alice, Bob], _n.Dms.Select(d => d.User));
+        Assert.DoesNotContain("Yes or No", _n.Dms[0].Text);
+        Assert.Contains("Yes or No", _n.Dms[1].Text);
+        Assert.False(nobody.Ok);
+        Assert.Contains("None of them", nobody.Error);
+        Assert.Empty(_n.Posts);
+    }
+
+    [Fact]
+    public async Task The_menus_say_who_was_picked_and_the_person_menu_takes_several()
+    {
+        await Setup();
+        var panel = _t.ReminderMenus();
+        var s = _t.ReminderSettings();
+        var ev = await _t.EventsSvc().GetAsync(TestDb.Guild, _id);
+
+        var main = panel.Main(ev, "", await s.RulesAsync(TestDb.Guild, _id), await s.PersonalAsync(TestDb.Guild, _id), _ => "x");
+        var place = panel.PersonPlace(_id, "mkey", [Alice, Bob], ReminderPanel.Now, ReminderPanel.Now);
+
+        Assert.Contains(Menus(main), m => m.CustomId == $"{ReminderPanel.Person}:{_id}" && m.MaxValues == 25);
+        Assert.Equal($"{ReminderPanel.PersonWhere}:{_id}:mkey:{ReminderPanel.Now}:{ReminderPanel.Now}", Menus(place).Single().CustomId);
+        Assert.Equal($"2 people: <@{Alice}>, <@{Bob}>", ReminderPanel.People([Alice, Bob]));
+        Assert.Equal($"<@{Alice}>", ReminderPanel.People([Alice]));
     }
 
     private static List<SelectMenuComponent> Menus(MessageComponent c) =>

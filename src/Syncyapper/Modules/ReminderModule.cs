@@ -8,7 +8,7 @@ namespace Syncyapper.Modules;
 
 [RequireContext(ContextType.Guild)]
 [RequireLead]
-public sealed class ReminderModule(ReminderSettingsService reminders, ReminderService pings, EventService events, ReminderPanel panel, TimeProvider clock) : BotModule
+public sealed class ReminderModule(ReminderSettingsService reminders, ReminderService pings, EventService events, ReminderPanel panel, PeoplePicks picks, TimeProvider clock) : BotModule
 {
     [SlashCommand("reminders", "Show or change reminders, with menus (typing a preset or custom works too)")]
     public async Task Reminders(
@@ -78,31 +78,57 @@ public sealed class ReminderModule(ReminderSettingsService reminders, ReminderSe
     }
 
     [ComponentInteraction(ReminderPanel.Person + ":*", ignoreGroupNames: true)]
-    public Task Person(int eventId, IUser[] picked) => ReplaceAsync(panel.PersonType(eventId, picked[0].Id));
+    public Task Person(int eventId, IUser[] picked)
+    {
+        var users = picked.Where(u => !u.IsBot).Select(u => u.Id).Distinct().ToList();
+        return users.Count == 0 ? ShowAsync(eventId, "Pick people, not bots.") : ReplaceAsync(panel.PersonType(eventId, picks.Save(users), users));
+    }
 
     [ComponentInteraction(ReminderPanel.PersonKind + ":*:*", ignoreGroupNames: true)]
-    public Task PersonKind(int eventId, ulong userId, string[] picked) => ReplaceAsync(picked[0] == ReminderPanel.Now
-        ? panel.PersonPlace(eventId, userId, ReminderPanel.Now, ReminderPanel.Now)
-        : panel.PersonTime(eventId, userId, picked[0]));
+    public Task PersonKind(int eventId, string who, string[] picked) => WithPeopleAsync(eventId, who, users => picked[0] == ReminderPanel.Now
+        ? panel.PersonPlace(eventId, who, users, ReminderPanel.Now, ReminderPanel.Now)
+        : panel.PersonTime(eventId, who, users, picked[0]));
 
     [ComponentInteraction(ReminderPanel.PersonWhen + ":*:*:*", ignoreGroupNames: true)]
-    public Task PersonWhen(int eventId, ulong userId, string kind, string[] picked) => ReplaceAsync(panel.PersonPlace(eventId, userId, kind, picked[0]));
+    public Task PersonWhen(int eventId, string who, string kind, string[] picked) =>
+        WithPeopleAsync(eventId, who, users => panel.PersonPlace(eventId, who, users, kind, picked[0]));
 
     [ComponentInteraction(ReminderPanel.PersonWhere + ":*:*:*:*", ignoreGroupNames: true)]
-    public async Task PersonWhere(int eventId, ulong userId, string kind, string when, string[] picked)
+    public async Task PersonWhere(int eventId, string who, string kind, string when, string[] picked)
     {
+        if (picks.Find(who) is not { } users)
+        {
+            await ShowAsync(eventId, Expired);
+            return;
+        }
         var parts = picked[0].Split(' ');
         if (kind == ReminderPanel.Now)
         {
-            var sent = await pings.NudgeAsync(GuildId, eventId, Context.User.Id, userId, dm: parts[0] == "dm");
-            await ShowAsync(eventId, sent.Ok ? $"Sent to <@{userId}>." : sent.Error);
+            var sent = await pings.NudgeAsync(GuildId, eventId, Context.User.Id, users, dm: parts[0] == "dm");
+            await ShowAsync(eventId, sent.Ok ? $"Sent to {ReminderPanel.People(sent.Value!)}." + Skipped(users, sent.Value!) : sent.Error);
             return;
         }
-        var result = await reminders.AddPersonalAsync(GuildId, Context.User.Id, userId, Scope(eventId),
-            ReminderRules.ParseTime(when) ?? TimeSpan.Zero, parts.Length > 1 ? ReminderRules.ParseTime(parts[1]) : null,
-            dm: parts[0] == "dm", untilAnswered: kind == ReminderPanel.UntilAnswered);
-        await ShowAsync(eventId, result.Ok ? $"Reminder for <@{userId}> added." + await TooLateAsync(eventId, result.Value!) : result.Error);
+        var added = new List<PersonalReminder>();
+        var errors = new List<string>();
+        foreach (var userId in users)
+        {
+            var result = await reminders.AddPersonalAsync(GuildId, Context.User.Id, userId, Scope(eventId),
+                ReminderRules.ParseTime(when) ?? TimeSpan.Zero, parts.Length > 1 ? ReminderRules.ParseTime(parts[1]) : null,
+                dm: parts[0] == "dm", untilAnswered: kind == ReminderPanel.UntilAnswered);
+            if (result.Ok) added.Add(result.Value!);
+            else errors.Add(users.Count == 1 ? result.Error! : $"<@{userId}>: {result.Error}");
+        }
+        var text = added.Count == 0 ? "" : $"Reminder for {ReminderPanel.People(added.Select(r => r.UserId).ToList())} added." + await TooLateAsync(eventId, added[0]);
+        await ShowAsync(eventId, string.Join("\n", errors.Prepend(text).Where(t => t.Length > 0)));
     }
+
+    private const string Expired = "That menu is too old, pick the people again.";
+
+    private static string Skipped(IReadOnlyList<ulong> picked, IReadOnlyList<ulong> sent) =>
+        picked.Except(sent).ToList() is { Count: > 0 } skipped ? $"\nNot registered, so skipped: {ReminderPanel.People(skipped)}." : "";
+
+    private Task WithPeopleAsync(int eventId, string who, Func<IReadOnlyList<ulong>, MessageComponent> step) =>
+        picks.Find(who) is { } users ? ReplaceAsync(step(users)) : ShowAsync(eventId, Expired);
 
     [ComponentInteraction(ReminderPanel.Remove + ":*", ignoreGroupNames: true)]
     public async Task Remove(int eventId, string[] picked)

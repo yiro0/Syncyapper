@@ -48,7 +48,8 @@ public sealed class LeadModule(MemberService members, EventService events, Event
             return;
         }
 
-        var name = result.Value!.FullName;
+        await posts.RefreshCharacterAsync(result.Value!.Id);
+        var name = result.Value.FullName;
         var text = $"{user.Mention} is registered as **{name}**.";
         var message = $"{Context.User.Mention} registered you on **{Context.Guild.Name}** as **{name}**. `/help` there shows what you can do, `/unregister` takes you off.";
         if (eventId is { } id)

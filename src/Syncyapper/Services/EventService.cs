@@ -87,6 +87,15 @@ public sealed class EventService(
     }
 
     /// <summary>The event as it is in the database right now, for reading only.</summary>
+    /// <summary>Events that haven't started yet with this character on their list, so their posts can show its new details.</summary>
+    public async Task<List<int>> UpcomingWithAsync(int characterId)
+    {
+        var now = clock.GetUtcNow().UtcDateTime;
+        return await db.Signups
+            .Where(s => s.CharacterId == characterId && s.Event.Status != EventStatus.Cancelled && s.Event.StartsAtUtc > now)
+            .Select(s => s.EventId).Distinct().ToListAsync();
+    }
+
     public Task<SanctuaryEvent?> GetFreshAsync(int eventId) =>
         db.Events.AsNoTrackingWithIdentityResolution()
             .Include(e => e.Signups).ThenInclude(s => s.Member)
